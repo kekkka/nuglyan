@@ -91,6 +91,13 @@ Deno.serve(async(req)=>{
   };
   // One counted request for connectivity test; never return the token.
   if(b.action==="health"){const m=await provider("movie/447301");return out(200,{ok:true,provider:"poiskkino",sampleId:m.id??null});}
+  if(b.action==="lookup"){
+   if(!Number.isSafeInteger(b.providerId)||b.providerId<=0)return out(400,{error:"invalid_provider_id"});
+   const m=await provider("movie/"+b.providerId);
+   if(m.id!==b.providerId)throw new Error("provider_id_mismatch");
+   const credits=(role:string)=>Array.isArray(m.persons)?m.persons.filter((p:any)=>p?.enProfession===role).map((p:any)=>cleanText(p.name)??cleanText(p.enName)).filter(Boolean).join(", "):"";
+   return out(200,{status:"ready",metadata:{...fields(m),seriesLength:num(m.seriesLength),ageRating:num(m.ageRating),slogan:cleanText(m.slogan),director:credits("director"),writer:credits("writer"),camera:credits("operator"),music:credits("composer"),seasons:Array.isArray(m.seasonsInfo)?m.seasonsInfo.filter((v:any)=>Number.isInteger(v?.number)&&v.number>0&&Number.isInteger(v.episodesCount)&&v.episodesCount>0).map((v:any)=>({number:v.number,episodesCount:v.episodesCount})):[],fetchedAt:new Date().toISOString()}});
+  }
   if(!["search","select","refresh"].includes(b.action))return out(400,{error:"invalid_action"});
   if(typeof b.entryId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.entryId))return out(400,{error:"invalid_entry"});
   const id=b.entryId;

@@ -168,3 +168,24 @@ body.watch-mode .watch-action{margin:0 10px 16px}
 #wfDialog .row{flex-wrap:wrap}
 #wfDialog textarea{resize:vertical}
 @media(max-width:600px){header .header-search{flex:1 1 100%;min-width:0;width:100%;margin-left:0}header .header-search input{min-width:0}body.watch-mode header .header-search{width:100%;min-width:0}#wfDialog .row>label{flex:1 1 100%}}
+
+.kp-import{display:grid;gap:10px;padding:14px;border:1px solid #ffffff25;border-radius:14px;margin-bottom:12px}
+.kp-import label{margin:0}.kp-load{justify-self:start;min-height:44px}
+.kp-preview-card{display:flex;gap:14px;align-items:flex-start;min-width:0;overflow-wrap:anywhere}
+.kp-preview-card>img{width:88px;max-width:28%;height:auto;object-fit:contain;flex:none;border-radius:8px}
+.kp-preview-card p{margin:6px 0;font-size:14px}.kp-preview-card>div{min-width:0}
+.catalog-watch.hero,body.watch-mode .wf-detailhero{position:relative;isolation:isolate;overflow:hidden}
+.kp-backdrop{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.kp-backdrop img{width:100%;height:100%;object-fit:cover;object-position:center 42%;filter:blur(32px);transform:scale(1.13);opacity:.65}
+.kp-backdrop:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(17,16,19,.90),rgba(17,16,19,.67) 65%,rgba(17,16,19,.35)),linear-gradient(0deg,rgba(17,16,19,.78),transparent 65%)}
+.catalog-watch.hero:has(.kp-backdrop):before{opacity:0}
+.catalog-watch-art img,body.watch-mode .wf-detailhero .wf-cover img{object-fit:contain!important;width:100%;height:100%;display:block}
+.catalog-watch-art .catalog-watch-cover,body.watch-mode .wf-detailhero .wf-cover{background:#1b191e;overflow:hidden}
+.catalog-watch-art img[hidden],body.watch-mode .wf-detailhero .wf-cover img[hidden],.kp-backdrop img[hidden]{display:none!important}
+.catalog-watch-synopsis{font-size:clamp(14px,1.3vw,17px);line-height:1.55;max-width:760px;color:#faf8f5;overflow-wrap:anywhere;white-space:pre-wrap}
+.catalog-watch-copy{position:relative}
+body.watch-mode .wf-detailhero>div:not(.wf-cover):not(.kp-backdrop){min-width:0;position:relative}
+body.watch-mode .wf-detailhero p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;color:#f5f2f2}
+.kp-repair-row{margin:0 10px 16px}
+body.light .kp-import{border-color:#d6d2d3}
+@media(max-width:600px){.catalog-watch-main{grid-template-columns:minmax(0,1fr) minmax(74px,29%);align-items:start}.catalog-watch-synopsis{font-size:14px}.catalog-watch-art{align-self:start;margin-top:12px}.kp-backdrop img{filter:blur(22px)}.kp-import input{font-size:16px}.kp-repair-row button{min-height:44px}}
