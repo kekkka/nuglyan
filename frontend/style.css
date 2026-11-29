@@ -189,3 +189,8 @@ body.watch-mode .wf-detailhero p{white-space:pre-wrap;overflow-wrap:anywhere;lin
 .kp-repair-row{margin:0 10px 16px}
 body.light .kp-import{border-color:#d6d2d3}
 @media(max-width:600px){.catalog-watch-main{grid-template-columns:minmax(0,1fr) minmax(74px,29%);align-items:start}.catalog-watch-synopsis{font-size:14px}.catalog-watch-art{align-self:start;margin-top:12px}.kp-backdrop img{filter:blur(22px)}.kp-import input{font-size:16px}.kp-repair-row button{min-height:44px}}
+
+/* Keep the foreground poster in its original aspect ratio. */
+.catalog-watch-art .catalog-watch-cover{height:auto;aspect-ratio:2/3}
+.catalog-watch-art .catalog-watch-cover img{object-fit:contain!important;object-position:center}
+.kp-preview-card details{max-width:100%}.kp-preview-card img{max-height:160px}

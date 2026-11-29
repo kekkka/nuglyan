@@ -65,7 +65,7 @@ async function hydratePrivate(){
     versions.set(row.id,{version:row.version,source_key:row.source_key,legacyId:original.id});
     return {...original,id:row.id,pub:published.has(row.id),ratingsStatus:metadata?.status||original.ratingsStatus||null};
   });
-  for(const record of privateRows){if(record.providerPinned&&record.providerMetadata)privateIndex[record.id]=kpSource(record.providerMetadata);}
+  for(const record of privateRows){if(record.providerPinned&&record.providerMetadata){try{privateIndex[record.id]=kpSource(record.providerMetadata);}catch(e){console.warn('Invalid pinned metadata:',e);}}}
   const publishedById=new Map(publicRows.map(x=>[x.id,x]));
   for(const record of privateRows){
     const pub=publishedById.get(record.id);if(!pub)continue;
@@ -90,7 +90,7 @@ function snapshot(x){
   for(const [i,g] of groups.entries())for(let j=0;j<g.length-1;j++){const key=i+'_'+j;if(typeof x.answers?.[key]==='string')a.answers[key]=x.answers[key];}
   for(const [key] of criteria){const n=score(x[key]);if(n!==null)a[key]=n;}
   for(const key of ['year','director','writer','camera','music','duration','age','actors','originalTitle','slogan','seasons'])if(typeof k?.fields?.[key]==='string')a.facts[key]=k.fields[key];
-  const card={title:str(x.name),type:x.kind==='Фильм'?'film':'series',year:x.year||null,genres:list(x.genre),countries:list(x.country),synopsis:str(x.desc),authorReview:str(x.review),authorNotes:str(x.note),authorRating:score(x.score),kinopoiskRating:score(x.kinopoiskRating),imdbRating:score(x.imdbRating),ratingsUpdatedAt:x.ratingsUpdatedAt||k?.fields?.fetchedAt||null,watchUrl:primaryWatchUrl,tags:[str(x.atmos),str(x.topic)].filter(Boolean),characteristics:a,recommended:x.recommended===true};
+  const card={title:str(x.name),type:x.kind==='Фильм'?'film':'series',year:x.year||null,genres:x.providerMetadata&&list(x.providerMetadata.genres).join(', ')===x.genre?list(x.providerMetadata.genres):list(x.genre),countries:x.providerMetadata&&list(x.providerMetadata.countries).join(', ')===x.country?list(x.providerMetadata.countries):list(x.country),synopsis:str(x.desc),authorReview:str(x.review),authorNotes:str(x.note),authorRating:score(x.score),kinopoiskRating:score(x.kinopoiskRating),imdbRating:score(x.imdbRating),ratingsUpdatedAt:x.ratingsUpdatedAt||k?.fields?.fetchedAt||null,watchUrl:primaryWatchUrl,tags:[str(x.atmos),str(x.topic)].filter(Boolean),characteristics:a,recommended:x.recommended===true};
   if(k)card.kinopoiskId=k.id;
   else if(watchId)card.kinopoiskId=watchId;
   if(kpPoster(x.posterUrl||k?.fields?.posterUrl))card.posterUrl=kpPoster(x.posterUrl||k?.fields?.posterUrl);
@@ -340,12 +340,12 @@ async function refreshPublishedRatings(force=false){
 startCard=function(){
  app.innerHTML='<h1>Новое произведение</h1><form class="panel createCard">'+kpImportMarkup()+'<label>Название<input name="title" autocomplete="off"></label><label>Формат<select name="kind"><option>Сериал</option><option>Фильм</option></select></label><button class="primary" type="submit">Добавить в медиатеку</button><p class="create-status" role="status"></p></form>';
  const form=app.querySelector('form');kpBind(form);
- form.onsubmit=async ev=>{ev.preventDefault();if(!admin||busy)return;busy=true;const data=new FormData(form),button=form.querySelector('button[type=submit]');button.disabled=true;
+ form.onsubmit=async ev=>{ev.preventDefault();if(!admin||busy)return;busy=true;const data=new FormData(form),controls=[...form.querySelectorAll('button,input,textarea,select')];controls.forEach(e=>e.disabled=true);
  try{const meta=await kpRead(data),name=meta?kpTitle(meta):str(data.get('title')).trim(),kind=meta?kpKind(meta):data.get('kind');
  if(!name)throw Error('Укажи название или ссылку Кинопоиска.');
  const existing=kpExisting(meta,name,kind);if(existing){go('edit/'+existing.id);return;}
  const x=await kpCreate(name,kind,meta);go('edit/'+x.id);if(!meta)resolveMetadata(x).catch(()=>{});
- }catch(err){form.querySelector('.create-status').textContent=err.message;}finally{busy=false;button.disabled=false;}
+ }catch(err){form.querySelector('.create-status').textContent=err.message;}finally{busy=false;controls.forEach(e=>e.disabled=false);}
  };
 };
 loadExtras=async function(record,editing){
@@ -420,6 +420,7 @@ catalog=function(){
   if(q&&searchResult.key!==searchKey())runCatalogSearch(searchKey());
   originalCatalog();
   const bar=app.querySelector('.bar');
+  if(admin&&bar)bar.querySelector('.catalog-controls')?.insertAdjacentHTML('beforeend',btn('Добавить произведение',"go('new')",'primary'));
   if(bar)bar.insertAdjacentHTML('beforebegin','<div class="row filters" aria-label="Режим поиска">'+btn('Подбор по настроению',"setSearchMode('recommend')",searchMode==='recommend'?'active':'')+btn('Поиск по каталогу',"setSearchMode('title')",searchMode==='title'?'active':'')+'</div>');
   
   const input=app.querySelector('input[name=query]');if(input)input.maxLength=200;
@@ -667,13 +668,13 @@ function kpApply(record,m){
  const fields={name:kpTitle(m),kind:kpKind(m),kinopoiskId:String(m.kinopoiskId),posterUrl:kpPoster(m.posterUrl),kinopoiskRating:m.kinopoiskRating??null,imdbRating:m.imdbRating??null,ratingsUpdatedAt:m.fetchedAt,ratingsStatus:'ready',providerPinned:true,providerMetadata:copy(m)};
  const optional={year:m.year,genre:list(m.genres).join(', '),country:list(m.countries).join(', '),desc:m.synopsis};
  for(const [k,v] of Object.entries(optional))if(v!=null&&v!=='')fields[k]=v;
- Object.assign(record,fields);
- if(record.draft){for(const [k,v] of Object.entries(fields))if(!['name','kind','year','genre','country','desc'].includes(k))record.draft[k]=v;}
+ const before={...record};Object.assign(record,fields);
+ if(record.draft){for(const [k,v] of Object.entries(fields))if(!['name','kind','year','genre','country','desc'].includes(k)||record.draft[k]==null||record.draft[k]===''||record.draft[k]===before[k])record.draft[k]=v;}
  return record;
 }
 async function kpCacheMetadata(record,m){
  const now=m.fetchedAt||timestamp(),fingerprint=JSON.stringify([record.name,m.year||null,kpKind(m)==='Сериал']);
- await request('/rest/v1/kinoteka_metadata?on_conflict=entry_id',{method:'POST',auth:true,prefer:'resolution=merge-duplicates,return=minimal',body:{entry_id:record.id,status:'ready',metadata:{...m,...kpSource(m).fields,fingerprint,fetchedAt:now},provider_id:Number(m.kinopoiskId),fetched_at:now,last_error:null,updated_at:now}});
+ await request('/rest/v1/kinoteka_metadata?on_conflict=entry_id',{method:'POST',auth:true,prefer:'resolution=merge-duplicates,return=minimal',body:{entry_id:record.id,status:'ready',metadata:{...kpSource(m).fields,...m,fingerprint,fetchedAt:now},provider_id:Number(m.kinopoiskId),fetched_at:now,last_error:null,updated_at:now}});
 }
 async function kpCreate(name,kind,m){
  const x={id:crypto.randomUUID(),name,kind,pub:false};if(m)kpApply(x,m);
@@ -688,7 +689,7 @@ function kpRepair(id){
  wfDialog('Привязать Кинопоиск',kpImportMarkup()+'<p class="muted">Обновятся справочные данные и постер. Рецензии, личные заметки и прогресс просмотра сохранятся.</p>',async data=>{
  const m=await kpRead(data);if(!m)throw Error('Вставь ссылку на произведение.');
  if([...privateRows,...publicRows].some(x=>x.id!==id&&String(x.kinopoiskId||privateIndex[x.id]?.id||publicIndex[x.id]?.id||'')===String(m.kinopoiskId)))throw Error('Эта ссылка уже привязана к другой карточке.');
- if(activeThreadByTitle(id)&&record.kind!==kpKind(m))throw Error('Формат отличается от текущего треда.');
+ if(threads.some(t=>t.titleId===id)&&record.kind!==kpKind(m))throw Error('Формат отличается от текущего треда.');
  await flush(record);const next=kpApply(copy(record),m),source=kpSource(m);
  if(record.pub){
  const rows=await request('/rest/v1/kinoteka_publications?entry_id=eq.'+id+'&select=card');if(rows?.length!==1)throw Error('Карточка не найдена.');

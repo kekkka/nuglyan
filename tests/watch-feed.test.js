@@ -20,3 +20,6 @@ test('archive requires both thread and card version',()=>{assert.match(code,/p_e
 test('QA: film progress represents viewing status and drafts survive navigation',()=>{assert.match(code,/Фильм · '\+statusLabel\(t.status\)/);assert.match(code,/wfDrafts\.get\(t.id\)\?\.text/);assert.match(code,/wfDrafts\.delete\(id\);render/);assert.match(code,/wfSaving\|\|wfDrafts\.size/);});
 test('QA: direct private URLs do not expose login or private records',()=>{assert.match(code,/if\(privateRoute&&!admin\)\{history\.replaceState\(null,'',location\.pathname\+location\.search\);route='';id=undefined;\}/);});
 test('QA: form controls remain disabled while saving and are restored on failure',()=>{assert.match(code,/const data=new FormData\(form\);const controls=/);assert.match(code,/finally\{wfSaving=false;controls\.forEach/);});
+
+const parseKp=new Function(code.slice(code.indexOf('function kpParseLink('),code.indexOf('function kpPoster('))+';return kpParseLink;')();
+test('KP exact link parsing accepts film/series and rejects unrelated domains',()=>{assert.equal(parseKp('https://www.kinopoisk.ru/series/123/?x=1'),123);assert.equal(parseKp('kinopoisk.ru/film/987/'),987);for(const bad of ['https://kinopoisk.ru.evil/film/1/','https://kinopoisk.ru/name/1/','https://kinopoisk.ru/film/0/'])assert.throws(()=>parseKp(bad));});

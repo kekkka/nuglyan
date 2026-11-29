@@ -17,13 +17,15 @@ async function scenario(browserType,mobile,base){
  const browser=await browserType.launch({headless:true});
  const db=new Map([[A,{id:A,source_key:'fixture:a',version:1,original_json:JSON.stringify({id:A,name:'Тестовый сериал',kind:'Сериал',pub:true,review:'Исходная рецензия',privateNote:'PRIVATE_SENTINEL',score:6})}],[B,{id:B,source_key:'fixture:b',version:1,original_json:JSON.stringify({id:B,name:'Тестовый фильм',kind:'Фильм',pub:true,score:7})}]]);
  const pubs=new Map([[A,{entry_id:A,card:{title:'Тестовый сериал',type:'series',authorRating:6,authorReview:'Исходная рецензия',kinopoiskRating:7,imdbRating:8}}],[B,{entry_id:B,card:{title:'Тестовый фильм',type:'film',authorRating:7,kinopoiskRating:8,imdbRating:7}}]]);
- const threads=new Map();let rejectNext=false;
+ const threads=new Map();let rejectNext=false,lookups=0;
+ const metaFor=id=>({kinopoiskId:id,title:id===333?'Импортированный сериал':id===444?'Импортированный фильм':'Тестовый фильм',isSeries:id===333,type:id===333?'tv-series':'movie',year:2024,posterUrl:'https://image.openmoviedb.com/fixture.jpg',synopsis:'Описание из Кинопоиска без обрезки.',genres:['Драма','Детектив'],countries:['Россия'],kinopoiskRating:8.1,imdbRating:7.9,director:'Режиссёр',actors:['Актёр'],seasons:id===333?[{number:1,episodesCount:8}]:[],fetchedAt:new Date().toISOString()});
  const errors=[],unexpected=[];
  async function setup(){
   const ctx=await browser.newContext(mobile?devices['iPhone 13']:{viewport:{width:1440,height:900}});
   await ctx.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url()),p=u.pathname,m=req.method(),auth=req.headers().authorization==='Bearer mock-admin',body=req.postDataJSON?.();
    if(u.origin===base)return route.continue();
+   if(u.hostname==='image.openmoviedb.com')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#795767"/></svg>'});
    if(!u.hostname.endsWith('.supabase.co'))return route.abort();
    const send=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'},body:JSON.stringify(data)});
    if(m==='OPTIONS')return send({});
@@ -31,9 +33,11 @@ async function scenario(browserType,mobile,base){
    if(p==='/auth/v1/token')return send({access_token:'mock-admin',refresh_token:'mock-refresh',expires_at:Math.floor(Date.now()/1000)+3600});
    if(p==='/auth/v1/logout')return send({});
    if(p.endsWith('/rpc/kinoteka_is_admin'))return send(auth);
-   if(p.endsWith('/kinoteka_publications'))return send([...pubs.values()]);
-   if(p.endsWith('/kinoteka_entries'))return auth?send([...db.values()]):send({},403);
-   if(p.endsWith('/kinoteka_metadata'))return auth?send([]):send({},403);
+   if(p.endsWith('/kinoteka_publications')){const eid=u.searchParams.get('entry_id')?.replace('eq.','');return send([...pubs.values()].filter(r=>!eid||r.entry_id===eid));}
+   if(p.endsWith('/kinoteka_entries')){if(!auth)return send({},403);if(m==='POST'){db.set(body.id,{...clone(body),version:1});return send([{id:body.id,version:1}],201);}return send([...db.values()]);}
+   if(p.endsWith('/kinoteka_metadata'))return auth?send(m==='POST'?null:[]):send({},403);
+   if(p.endsWith('/functions/v1/nuglyan-metadata')){if(!auth)return send({},403);if(body.action==='lookup'){lookups++;return send({status:'ready',metadata:metaFor(body.providerId)});}return send({status:'needs_review',candidates:[]});}
+   if(p.endsWith('/rpc/nuglyan_commit_card')){if(!auth)return send({},403);const row=db.get(body.p_id);if(!row||row.version!==body.p_version)return send({},409);row.original_json=body.p_original_json;row.version++;pubs.set(body.p_id,{entry_id:body.p_id,card:clone(body.p_card)});return send(row.version);}
    if(p.endsWith('/rpc/kinoteka_search')||p.endsWith('/rpc/kinoteka_recommend'))return send([...pubs.values()].filter(r=>r.card.title.toLowerCase().includes(String(body.p_query||'').toLowerCase())).map(r=>({entry_id:r.entry_id,score:1,reasons:['Совпадение']})));
    if(p.endsWith('/nuglyan_watch_threads')){
     if(m==='GET')return send([...threads.values()].filter(r=>pubs.has(r.entry_id)));
@@ -82,7 +86,32 @@ async function scenario(browserType,mobile,base){
   assert.equal(await other.page.locator('button[onclick="wfNew()"]').count(),0);assert.equal(await other.page.locator('#authorNav').isVisible(),false);assert.equal(await other.page.locator('body').innerText().then(x=>x.includes('PRIVATE_SENTINEL')),false);
   await other.page.locator('#catalogSearch input').fill('Тестовый фильм');await other.page.locator('#catalogSearch button').click();await other.page.waitForFunction(()=>document.querySelectorAll('.grid .poster').length===1);assert.match(await other.page.locator('.grid').innerText(),/Тестовый фильм/);await checkLayout(other.page);
   await other.page.getByRole('button',{name:'Сбросить поиск'}).click();await other.page.waitForFunction(()=>document.querySelectorAll('.grid .poster').length===2);assert.equal(await other.page.locator('#catalogSearch input').inputValue(),'');
+
+  // Import by exact ID in both creation flows; repair existing film thread without replacing it.
+  await click(page,'nav a[href="#feed"]');await page.locator('.wf-card').filter({hasText:'Тестовый фильм'}).locator('a').click();await wait(page,'.wf-composer');
+  const filmThread=[...threads.values()].find(r=>r.entry_id===B),before=JSON.stringify(filmThread);
+  await page.getByRole('button',{name:'Привязать ссылку Кинопоиска'}).click();
+  await page.locator('#wfDialog [name=kpLink]').fill('https://www.kinopoisk.ru/film/555/');await wait(page,'#wfDialog .kp-preview-card');await submit(page);
+  assert.equal(pubs.get(B).card.kinopoiskId,'555');assert.equal(JSON.stringify(threads.get(filmThread.id)),before);
+  await click(page,'nav a[href="#feed"]');await click(page,'button[onclick="wfNew()"]');
+  await page.locator('#wfDialog [name=kpLink]').fill('https://evil.example/series/333/');await page.locator('#wfDialog .kp-load').click();await page.locator('#wfDialog .kp-preview').filter({hasText:'Вставь ссылку'}).waitFor();
+  await page.locator('#wfDialog [name=kpLink]').fill('https://www.kinopoisk.ru/series/333/?from=share');await wait(page,'#wfDialog .kp-preview-card');
+  assert.equal(await page.locator('#wfDialog [name=total]').inputValue(),'8');await submit(page);await wait(page,'.wf-composer');
+  const newPub=[...pubs.values()].find(r=>r.card.kinopoiskId==='333');assert.ok(newPub);assert.equal(newPub.card.synopsis,metaFor(333).synopsis);assert.deepEqual(newPub.card.genres,['Драма','Детектив']);
+  assert.equal([...threads.values()].find(r=>r.entry_id===newPub.entry_id).payload.totalEpisodes,8);
+  await page.locator('nav a[href="#"]').click();await wait(page,'.catalog-watch-synopsis');
+  assert.match(await page.locator('.catalog-watch-synopsis').innerText(),/Описание из Кинопоиска/);
+  const fg=page.locator('.catalog-watch-cover img'),bg=page.locator('.catalog-watch .kp-backdrop img');
+  assert.equal(await fg.getAttribute('src'),await bg.getAttribute('src'));
+  assert.equal(await fg.evaluate(el=>getComputedStyle(el).objectFit),'contain');
+  assert.match(await bg.evaluate(el=>getComputedStyle(el).filter),/blur/);await checkLayout(page);
+  await page.getByRole('button',{name:'Добавить произведение'}).click();await wait(page,'form.createCard');
+  await page.locator('form.createCard [name=kpLink]').fill('https://kinopoisk.ru/film/444/');await wait(page,'.kp-preview-card');
+  await page.locator('form.createCard button[type=submit]').click();await wait(page,'#editor');
+  const imported=[...db.values()].map(r=>JSON.parse(r.original_json)).find(r=>r.kinopoiskId==='444');assert.ok(imported);assert.equal(imported.kind,'Фильм');assert.equal(imported.desc,metaFor(444).synopsis);assert.equal([...pubs.values()].some(r=>r.card.kinopoiskId==='444'),false);
+  assert.equal(lookups,3,'preview and submit share one provider request per ID');
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+
   console.log('PASS '+browserType.name()+' '+(mobile?'mobile':'desktop')+': catalog, access, login, two threads, drafts, retry, posts, progress, pause/resume, archive, cross-context public read, search/reset, layout.');
   await other.ctx.close();await ctx.close();
  }finally{await browser.close();}
