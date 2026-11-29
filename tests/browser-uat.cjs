@@ -1,0 +1,90 @@
+/* Browser UAT: all external requests intercepted; never connects to real Supabase. */
+const {chromium,webkit,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const root=path.resolve('frontend');
+const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222';
+const clone=x=>JSON.parse(JSON.stringify(x));
+const text='  Полная заметка\nбез сокращений <script>  ';
+const server=http.createServer(async(req,res)=>{
+ try{const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));if(!p.startsWith(root+path.sep))throw Error('path');
+ const data=await fs.readFile(p);res.setHeader('content-type',p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.png')?'image/png':'text/html; charset=utf-8');res.end(data);}
+ catch(e){res.statusCode=404;res.end();}
+});
+async function scenario(browserType,mobile,base){
+ const browser=await browserType.launch({headless:true});
+ const db=new Map([[A,{id:A,source_key:'fixture:a',version:1,original_json:JSON.stringify({id:A,name:'Тестовый сериал',kind:'Сериал',pub:true,review:'Исходная рецензия',privateNote:'PRIVATE_SENTINEL',score:6})}],[B,{id:B,source_key:'fixture:b',version:1,original_json:JSON.stringify({id:B,name:'Тестовый фильм',kind:'Фильм',pub:true,score:7})}]]);
+ const pubs=new Map([[A,{entry_id:A,card:{title:'Тестовый сериал',type:'series',authorRating:6,authorReview:'Исходная рецензия',kinopoiskRating:7,imdbRating:8}}],[B,{entry_id:B,card:{title:'Тестовый фильм',type:'film',authorRating:7,kinopoiskRating:8,imdbRating:7}}]]);
+ const threads=new Map();let rejectNext=false;
+ const errors=[],unexpected=[];
+ async function setup(){
+  const ctx=await browser.newContext(mobile?devices['iPhone 13']:{viewport:{width:1440,height:900}});
+  await ctx.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url()),p=u.pathname,m=req.method(),auth=req.headers().authorization==='Bearer mock-admin',body=req.postDataJSON?.();
+   if(u.origin===base)return route.continue();
+   if(!u.hostname.endsWith('.supabase.co'))return route.abort();
+   const send=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'},body:JSON.stringify(data)});
+   if(m==='OPTIONS')return send({});
+   const id=u.searchParams.get('id')?.replace('eq.',''),rev=Number(u.searchParams.get('revision')?.replace('eq.',''));
+   if(p==='/auth/v1/token')return send({access_token:'mock-admin',refresh_token:'mock-refresh',expires_at:Math.floor(Date.now()/1000)+3600});
+   if(p==='/auth/v1/logout')return send({});
+   if(p.endsWith('/rpc/kinoteka_is_admin'))return send(auth);
+   if(p.endsWith('/kinoteka_publications'))return send([...pubs.values()]);
+   if(p.endsWith('/kinoteka_entries'))return auth?send([...db.values()]):send({},403);
+   if(p.endsWith('/kinoteka_metadata'))return auth?send([]):send({},403);
+   if(p.endsWith('/rpc/kinoteka_search')||p.endsWith('/rpc/kinoteka_recommend'))return send([...pubs.values()].filter(r=>r.card.title.toLowerCase().includes(String(body.p_query||'').toLowerCase())).map(r=>({entry_id:r.entry_id,score:1,reasons:['Совпадение']})));
+   if(p.endsWith('/nuglyan_watch_threads')){
+    if(m==='GET')return send([...threads.values()].filter(r=>pubs.has(r.entry_id)));
+    if(!auth)return send({},403);
+    if(rejectNext){rejectNext=false;return send({},503);}
+    if(m==='POST'){if([...threads.values()].some(r=>r.entry_id===body.entry_id&&!r.payload.archived))return send({},409);threads.set(body.id,clone(body));return send([{id:body.id,revision:1}],201);}
+    if(m==='PATCH'){const r=threads.get(id);if(!r||r.revision!==rev||r.payload.archived)return send([]);Object.assign(r,clone(body));return send([{id,revision:r.revision}]);}
+   }
+   if(p.endsWith('/rpc/nuglyan_finish_watch')){
+    if(!auth)return send({},403);const r=threads.get(body.p_id),entry=db.get(r?.entry_id);
+    if(!r||r.revision!==body.p_revision||r.payload.archived||entry.version!==body.p_entry_version)return send({},409);
+    r.payload=clone(body.p_payload);r.revision++;
+    if(r.payload.rating!=null){const original=JSON.parse(entry.original_json);original.score=r.payload.rating;entry.original_json=JSON.stringify(original);entry.version++;pubs.get(r.entry_id).card.authorRating=r.payload.rating;}
+    return send({revision:r.revision,entryVersion:entry.version});
+   }
+   unexpected.push(m+' '+p);return send({},404);
+  });
+  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());return {ctx,page};
+ }
+ const wait=async(page,selector)=>page.locator(selector).first().waitFor({state:'visible',timeout:15000});
+ const click=async(page,selector)=>page.locator(selector).first().click();
+ const submit=async(page)=>{await click(page,'#wfDialog button[type=submit]');await page.locator('#wfDialog').waitFor({state:'detached',timeout:15000});};
+ const checkLayout=async(page)=>{assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),'horizontal overflow');};
+ try{
+  const {ctx,page}=await setup();await page.goto(base);await wait(page,'.grid .poster');
+  assert.equal(await page.locator('.grid .poster').count(),2);assert.equal(await page.locator('#authorNav').isVisible(),false);await checkLayout(page);
+  await page.goto(base+'/#library');await wait(page,'.grid .poster');assert.equal(await page.locator('#wfDialog').count(),0);
+  await click(page,'.avatar');await wait(page,'#wfDialog');await page.locator('#wfDialog [name=email]').fill('fixture@example.invalid');await page.locator('#wfDialog [name=password]').fill('fixture-only');await submit(page);
+  await wait(page,'#authorNav');await click(page,'nav a[href="#feed"]');await wait(page,'.wf-hero');
+  await click(page,'button[onclick="wfNew()"]');await page.locator('#wfDialog [name=id]').selectOption(A);await page.locator('#wfDialog [name=total]').fill('5');await submit(page);await wait(page,'.wf-composer');await checkLayout(page);
+  const a=[...threads.values()][0];assert.equal(a.entry_id,A);
+  await page.locator('#wfPostText').fill(text);await page.locator('.wf-composer [name=episode]').selectOption('2');
+  await click(page,'nav a[href="#feed"]');await wait(page,'.wf-card');await click(page,'.wf-card a');await wait(page,'#wfPostText');assert.equal(await page.locator('#wfPostText').inputValue(),text);assert.equal(await page.locator('.wf-composer [name=episode]').inputValue(),'2');
+  rejectNext=true;await click(page,'.wf-composer button.primary');await page.waitForFunction(()=>!document.querySelector('.wf-composer button.primary').disabled);assert.equal(await page.locator('#wfPostText').inputValue(),text);assert.equal(threads.get(a.id).payload.posts.length,0);
+  await click(page,'.wf-composer button.primary');await wait(page,'.wf-threadpost .wf-posttext');assert.equal(threads.get(a.id).payload.posts[0].text,text);assert.equal(threads.get(a.id).payload.currentEpisode,2);
+  assert.equal(await page.locator('.wf-posttext script').count(),0);
+  await click(page,'.wf-threadpost .wf-ellipsis');await page.locator('#wfDialog textarea').fill(text+'\nEdited');await submit(page);assert.equal(threads.get(a.id).payload.posts[0].text,text+'\nEdited');
+  await page.locator('#wfPostText').fill('delete me');await click(page,'.wf-composer button.primary');await page.waitForFunction(()=>document.querySelectorAll('.wf-threadpost').length===2);
+  await page.locator('.wf-threadpost .wf-ellipsis').last().click();await page.getByRole('button',{name:'Удалить пост'}).click();await page.locator('#wfDialog').waitFor({state:'detached'});assert.equal(threads.get(a.id).payload.posts.length,1);
+  await page.getByRole('button',{name:'Изменить прогресс'}).click();await page.locator('#wfDialog [name=ep]').fill('4');await submit(page);assert.equal(threads.get(a.id).payload.currentEpisode,4);
+  await page.getByRole('button',{name:/Пауза/}).click();await page.getByRole('button',{name:/Продолжить/}).waitFor();assert.equal(threads.get(a.id).payload.status,'paused');await page.getByRole('button',{name:/Продолжить/}).click();await page.getByRole('button',{name:/Пауза/}).waitFor();
+  await click(page,'nav a[href="#feed"]');await wait(page,'.wf-hero');await click(page,'button[onclick="wfNew()"]');await page.locator('#wfDialog [name=id]').selectOption(B);await submit(page);await wait(page,'.wf-composer');assert.equal(threads.size,2);
+  await click(page,'nav a[href="#feed"]');await page.locator('.wf-card').filter({hasText:'Тестовый сериал'}).locator('a').click();await wait(page,'.wf-composer');
+  await page.getByRole('button',{name:/Завершить просмотр/}).click();await page.locator('#wfDialog [name=rating]').fill('9');await page.locator('#wfDialog [name=verdict]').selectOption('yes');await page.locator('#wfDialog [name=summary]').fill('Полный итог');await submit(page);await wait(page,'.wf-archive-grid');assert.equal(threads.get(a.id).payload.archived,true);assert.equal(pubs.get(A).card.authorRating,9);assert.equal(JSON.parse(db.get(A).original_json).privateNote,'PRIVATE_SENTINEL');assert.equal(await page.locator('.wf-posttext').filter({hasText:'Полный итог'}).count(),1);await checkLayout(page);
+  const other=await setup();await other.page.goto(base+'/#feed');await wait(other.page,'.wf-card');assert.equal(await other.page.locator('.wf-card').count(),1);assert.equal(await other.page.locator('.wf-card').filter({hasText:'Тестовый фильм'}).count(),1);
+  assert.equal(await other.page.locator('button[onclick="wfNew()"]').count(),0);assert.equal(await other.page.locator('#authorNav').isVisible(),false);assert.equal(await other.page.locator('body').innerText().then(x=>x.includes('PRIVATE_SENTINEL')),false);
+  await other.page.locator('#catalogSearch input').fill('Тестовый фильм');await other.page.locator('#catalogSearch button').click();await other.page.waitForFunction(()=>document.querySelectorAll('.grid .poster').length===1);assert.match(await other.page.locator('.grid').innerText(),/Тестовый фильм/);await checkLayout(other.page);
+  await other.page.getByRole('button',{name:'Сбросить поиск'}).click();await other.page.waitForFunction(()=>document.querySelectorAll('.grid .poster').length===2);assert.equal(await other.page.locator('#catalogSearch input').inputValue(),'');
+  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+  console.log('PASS '+browserType.name()+' '+(mobile?'mobile':'desktop')+': catalog, access, login, two threads, drafts, retry, posts, progress, pause/resume, archive, cross-context public read, search/reset, layout.');
+  await other.ctx.close();await ctx.close();
+ }finally{await browser.close();}
+}
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;try{await scenario(chromium,false,base);await scenario(webkit,true,base);}finally{server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -35,6 +35,12 @@ jobs:
           node --check frontend/server.js
       - name: Run data-safety regression tests
         run: node --test tests/*.test.js
+      - name: Install pinned browser test runtime
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium webkit
+      - name: Browser UAT (isolated API fixtures)
+        run: node tests/browser-uat.cjs
       - name: Validate static site
         run: |
           test -s frontend/index.html
