@@ -16,3 +16,7 @@ test('production UI uses real auth and global search',()=>{const html=fs.readFil
 test('watch state uses CAS and archive RPC',()=>{assert.match(code,/revision=eq\./);assert.match(code,/nuglyan_finish_watch/);assert.match(code,/payload,revision:previous\.revision\+1/);});
 
 test('archive requires both thread and card version',()=>{assert.match(code,/p_entry_version:versions\.get\(record\.id\)\?\.version/);});
+
+test('QA: film progress represents viewing status and drafts survive navigation',()=>{assert.match(code,/Фильм · '\+statusLabel\(t.status\)/);assert.match(code,/wfDrafts\.get\(t.id\)\?\.text/);assert.match(code,/wfDrafts\.delete\(id\);render/);assert.match(code,/wfSaving\|\|wfDrafts\.size/);});
+test('QA: direct private URLs do not expose login or private records',()=>{assert.match(code,/if\(privateRoute&&!admin\)\{history\.replaceState\(null,'',location\.pathname\+location\.search\);route='';id=undefined;\}/);});
+test('QA: form controls remain disabled while saving and are restored on failure',()=>{assert.match(code,/const data=new FormData\(form\);const controls=/);assert.match(code,/finally\{wfSaving=false;controls\.forEach/);});

@@ -162,3 +162,9 @@ body.watch-mode #wfOriginalCard .panel{margin:16px 0}
 body.watch-mode #wfOriginalCard .scoreboard{margin:16px 0}
 body.watch-mode #wfOriginalCard .reviewPoints{white-space:pre-wrap}
 body.watch-mode .watch-action{margin:0 10px 16px}
+
+/* QA: keep dialog and header controls usable on narrow screens. */
+#wfDialog .row>label{min-width:0;flex:1 1 110px}
+#wfDialog .row{flex-wrap:wrap}
+#wfDialog textarea{resize:vertical}
+@media(max-width:600px){header .header-search{flex:1 1 100%;min-width:0;width:100%;margin-left:0}header .header-search input{min-width:0}body.watch-mode header .header-search{width:100%;min-width:0}#wfDialog .row>label{flex:1 1 100%}}
