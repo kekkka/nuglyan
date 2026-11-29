@@ -5,13 +5,13 @@ create table public.nuglyan_watch_threads (
  entry_id uuid not null references public.kinoteka_entries(id),
  payload jsonb not null,
  revision integer not null default 1 check (revision>0),
- constraint watch_payload check (
+ constraint watch_payload check ((
   jsonb_typeof(payload)='object' and payload->>'id'=id::text and payload->>'titleId'=entry_id::text
   and payload->>'status' in ('watching','paused','completed','dropped')
   and jsonb_typeof(payload->'posts')='array'
   and jsonb_typeof(payload->'archived')='boolean'
   and ((payload->>'archived')::boolean=(payload->>'status' in ('completed','dropped')))
- )
+ ) is true)
 );
 create unique index nuglyan_one_active_thread on public.nuglyan_watch_threads(entry_id) where (payload->>'archived')='false';
 create index nuglyan_watch_entry_idx on public.nuglyan_watch_threads(entry_id);
@@ -28,7 +28,7 @@ create policy watch_admin_update on public.nuglyan_watch_threads for update to a
  using ((select kinoteka_private.is_admin()) and (payload->>'archived')='false')
  with check ((select kinoteka_private.is_admin()) and exists(select 1 from public.kinoteka_publications p where p.entry_id=nuglyan_watch_threads.entry_id));
 -- Archive and optional score update in one transaction. All other card fields, including draft text, remain intact.
-create function public.nuglyan_finish_watch(p_id uuid,p_revision integer,p_payload jsonb)
+create function public.nuglyan_finish_watch(p_id uuid,p_revision integer,p_entry_version bigint,p_payload jsonb)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare eid uuid; r integer; v bigint; original jsonb; card jsonb; entry_title text; rating numeric;
 begin
@@ -44,6 +44,7 @@ begin
   select e.original_json::jsonb,e.version,e.title into original,v,entry_title from public.kinoteka_entries e where e.id=eid for update;
   select p.card into card from public.kinoteka_publications p where p.entry_id=eid;
   if original is null or card is null then raise exception 'Published card missing'; end if;
+  if v is distinct from p_entry_version then raise exception 'Card version conflict' using errcode='40001'; end if;
   original=jsonb_set(original,'{score}',to_jsonb(rating),true);
   if jsonb_typeof(original->'draft')='object' then original=jsonb_set(original,'{draft,score}',to_jsonb(rating),true); end if;
   card=jsonb_set(card,'{authorRating}',to_jsonb(rating),true);
@@ -51,5 +52,5 @@ begin
  end if;
  return jsonb_build_object('revision',r,'entryVersion',v);
 end;$$;
-revoke all on function public.nuglyan_finish_watch(uuid,integer,jsonb) from public,anon,authenticated;
-grant execute on function public.nuglyan_finish_watch(uuid,integer,jsonb) to authenticated;
+revoke all on function public.nuglyan_finish_watch(uuid,integer,bigint,jsonb) from public,anon,authenticated;
+grant execute on function public.nuglyan_finish_watch(uuid,integer,bigint,jsonb) to authenticated;

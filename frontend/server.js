@@ -427,6 +427,7 @@ catalog=function(){
 
 function catalogWatchingThreads(){return threads.filter(t=>!t.archived&&t.status==='watching'&&recordById(t.titleId)).sort((a,b)=>{const aSeries=recordById(a.titleId).kind==='Сериал',bSeries=recordById(b.titleId).kind==='Сериал';return Number(bSeries)-Number(aSeries)||new Date(b.updatedAt)-new Date(a.updatedAt)})}
 function catalogWatchingBanner(){
+ if(watchError)return '<section class="catalog-watch hero catalog-watch-empty"><h1>Что посмотреть сегодня?</h1><p class="catalog-watch-copy" role="status">'+esc(watchError)+'</p></section>';
  const active=catalogWatchingThreads();
  if(!active.length)return '<section class="catalog-watch hero catalog-watch-empty"><span class="eyebrow">вероничка советует!</span><h1>Что посмотреть сегодня?</h1><p class="catalog-watch-copy">Пока новый просмотр не начался, загляни в коллекцию — здесь уже есть из чего выбрать.</p></section>';
  const t=active.find(x=>x.id===catalogFeaturedId)||active[0];catalogFeaturedId=t.id;const x=recordById(t.titleId),index=active.indexOf(t);
@@ -507,7 +508,7 @@ async function wfPersist(t,previous){
   const record=privateRows.find(x=>x.id===payload.titleId);
   if(!record)throw Error('Карточка недоступна');
   await flush(record);
-  const result=await rpc('nuglyan_finish_watch',{p_id:payload.id,p_revision:previous.revision,p_payload:payload},true);
+  const result=await rpc('nuglyan_finish_watch',{p_id:payload.id,p_revision:previous.revision,p_entry_version:versions.get(record.id)?.version,p_payload:payload},true);
   if(!result||!Number.isInteger(result.revision))throw Error('Завершение не подтверждено');
   wfRemember(payload,result.revision);
   if(payload.rating!=null){record.score=payload.rating;if(record.draft)record.draft.score=payload.rating;if(versions.has(record.id))versions.get(record.id).version=result.entryVersion;}
@@ -534,7 +535,7 @@ function wfDialog(title,body,handler,label='Сохранить'){
 }
 function wfAccount(){
  if(!admin)return loginScreen();
- wfDialog('Личный кабинет','<p>Управление медиатекой и лентой просмотра.</p><div class="row"><button type="button" onclick="wfClose();go(\'library\')">Моя медиатека</button><button type="button" onclick="wfClose();go(\'feed\')">Лента просмотра</button><button type="button" onclick="downloadBackup()">Экспорт JSON</button></div>',async()=>{await signout();},'Выйти');
+ wfDialog('Личный кабинет','<p>Управление медиатекой и лентой просмотра.</p><div class="row"><button type="button" onclick="wfClose();go(\'library\')">Моя медиатека</button><button type="button" onclick="wfClose();go(\'feed\')">Лента просмотра</button><button type="button" onclick="downloadBackup()">Экспорт JSON</button><button type="button" onclick="wfExport()">Экспорт ленты JSON</button></div>',async()=>{await signout();},'Выйти');
 }
 loginScreen=function(message=''){
  wfDialog('Вход в личный кабинет','<p class="muted">Редактировать медиатеку может только администратор.</p><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Пароль<input type="password" name="password" autocomplete="current-password" required></label><p class="muted">'+esc(message)+'</p>',async f=>{
@@ -546,7 +547,7 @@ loginScreen=function(message=''){
 };
 async function wfCreateTitle(name,kind){
  if(!admin)throw Error('Нет доступа');
- name=name.trim();if(!name)throw Error('Укажи название произведения.');
+ name=name.trim();if(!name)throw Error('Укажи название произведения.');if(!['Сериал','Фильм'].includes(kind))throw Error('Укажи формат.');
  const same=x=>str(x.draft?.name||x.name).trim().toLowerCase()===name.toLowerCase()&&x.kind===kind;
  const existing=publicRows.find(same);if(existing)return existing;
  if(privateRows.some(same))throw Error('Карточка уже есть в медиатеке. Сначала опубликуй её.');
@@ -589,12 +590,21 @@ function wfFinish(id,status){const t=threadById(id),x=recordById(t?.titleId);if(
  },'Перенести в карточку');
 }
 const wfOriginalDetail=detail;
+async function wfExport(){if(!admin)return;try{const rows=await readAll(WATCH_TABLE+'?select=id,entry_id,payload,revision&order=id',true);const blob=new Blob([JSON.stringify(rows,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nuglyan-watch-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){alert('Не удалось выгрузить ленту: '+e.message);}}
+const libraryBeforeWatch=library;
+library=function(){libraryBeforeWatch();app.querySelector('.admin-tools')?.insertAdjacentHTML('beforeend','<button onclick="wfExport()">Экспорт ленты JSON</button>');};
+function wfArchiveView(x,t,older,active){
+ wfOriginalDetail(x);const original=app.innerHTML;
+ app.innerHTML='<a class="wf-back" href="#">‹ В каталог</a>'+wfHero(x,t,true)+ratingBlock(x,false)+watchAction(x)+(active?'<section class="panel"><div class="row"><span class="tag stateTag">Новый просмотр · '+esc(statusLabel(active.status))+'</span><a class="wf-btn" href="#thread/'+esc(active.id)+'">Открыть тред →</a></div></section>':admin?'<div class="row wf-archive-actions">'+btn('Начать новый тред',"wfNew('"+x.id+"')",'primary')+'</div>':'')+'<div class="wf-archive-grid"><div><section class="panel"><div class="row between"><h2>Итог после просмотра</h2>'+(t.verdict!=='unset'?'<span class="tag wf-verdict">'+esc(verdictLabel(t.verdict))+'</span>':'')+'</div><p class="wf-posttext">'+esc(t.summary||'Итоговый комментарий не добавлен.')+'</p>'+(t.rating!=null&&Number(t.rating)!==Number(x.score)?'<p>Оценка этого просмотра: '+esc(t.rating)+'/10</p>':'')+'</section><section class="panel"><h2>Лента просмотра</h2><p class="muted" style="margin-bottom:18px">Тред завершён и перенесён в карточку произведения.</p>'+wfTimeline(t,true)+'</section>'+older.map(a=>'<details class="panel"><summary>Предыдущий просмотр · '+esc(rel(a.updatedAt))+'</summary>'+wfArchivePanel(a)+'</details>').join('')+'</div><aside><section class="panel wf-side"><h2>Что сохранено</h2>'+wfChecks([['✓','статус просмотра'],['✓','посты по сериям'],['✓','итоговая оценка (если указана)'],['✓','личный вывод']])+'</section></aside></div><details class="panel wf-original-card"><summary>О произведении и авторский разбор</summary><div id="wfOriginalCard">'+original+'</div></details>';
+ loadExtras(x,false);
+}
 function wfArchivePanel(t){return '<section class="panel"><div class="row between"><h2>Итог после просмотра</h2><span class="tag stateTag">'+esc(statusLabel(t.status))+'</span></div>'+(t.verdict!=='unset'?'<span class="tag wf-verdict">'+esc(verdictLabel(t.verdict))+'</span>':'')+(t.rating!=null?'<p>Итоговая оценка: '+esc(t.rating)+'/10</p>':'')+'<p class="wf-posttext">'+esc(t.summary||'Итоговый комментарий не добавлен.')+'</p><h3>Лента просмотра</h3>'+wfTimeline(t,true)+'</section>';}
 detail=function(x){
- wfOriginalDetail(x);
  const active=activeThreadByTitle(x.id),archived=threads.filter(t=>t.titleId===x.id&&t.archived).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+ if(archived.length)return wfArchiveView(x,archived[0],archived.slice(1),active);
+ wfOriginalDetail(x);
  if(active||admin){app.querySelector('.detail')?.insertAdjacentHTML('afterend','<section class="panel"><div class="row between"><h2>Лента просмотра</h2>'+(active?'<a class="tag" href="#thread/'+esc(active.id)+'">Открыть тред →</a>':btn('Начать тред просмотра',"wfNew('"+x.id+"')",'primary'))+'</div>'+(active?'<p>'+esc(wfProgress(active))+' · '+esc(statusLabel(active.status))+'</p>'+wfTimeline({...active,posts:active.posts.slice(-3)},true):'')+'</section>');}
- if(archived.length)app.insertAdjacentHTML('beforeend',archived.map(wfArchivePanel).join(''));
+
 };
 const baseRenderWatch=render;
 render=function(){

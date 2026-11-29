@@ -14,3 +14,5 @@ test('reject invalid progress and archived state',()=>{assert.throws(()=>ctx.wfP
 test('archive preserves summary and rating',()=>{const p=ctx.wfPayload({...thread,status:'completed',archived:true,summary:'Итог\nвесь текст',rating:8,verdict:'yes'});assert.equal(p.summary,'Итог\nвесь текст');assert.equal(p.rating,8);assert.equal(p.posts[0].text,thread.posts[0].text)});
 test('production UI uses real auth and global search',()=>{const html=fs.readFileSync('frontend/index.html','utf8');assert.match(html,/id="catalogSearch"/);assert.match(html,/id="authorNav"[^>]*hidden/);assert.match(code,/kinoteka_is_admin/);assert.doesNotMatch(code,/nuglyan-mock|wfSeed|demoLoad/);});
 test('watch state uses CAS and archive RPC',()=>{assert.match(code,/revision=eq\./);assert.match(code,/nuglyan_finish_watch/);assert.match(code,/payload,revision:previous\.revision\+1/);});
+
+test('archive requires both thread and card version',()=>{assert.match(code,/p_entry_version:versions\.get\(record\.id\)\?\.version/);});
