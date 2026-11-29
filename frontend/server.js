@@ -132,9 +132,10 @@ function loginScreen(message=''){
 }
 async function signout(){
   if(busy)return;
+  if(wfDrafts.size&&!confirm('Есть неопубликованные посты. Выйти и удалить их?'))return;
   try{await Promise.all([...pending.values()].map(p=>flush(p.record)));}catch(e){alert('Сначала сохраните или скачайте копию: '+e.message);return;}
   try{await request('/auth/v1/logout',{method:'POST',auth:true});}catch(e){/* local sign-out regardless */}
-  session=null;admin=false;privateRows=[];privateIndex={};ratingsReviewById.clear();versions.clear();pending.clear();window.current=null;go('');render();
+  wfDrafts.clear();session=null;admin=false;privateRows=[];privateIndex={};ratingsReviewById.clear();versions.clear();pending.clear();window.current=null;go('');render();
 }
 const originalLibrary=library,originalEdit=edit;
 function ratingCandidateWarnings(record,candidate){
@@ -370,7 +371,7 @@ function parseSearch(raw,kind,mode){
   return {term,type:selected||(film&&!series?'film':series&&!film?'series':null),strict,excluded,unsupported};
 }
 const searchKey=()=>JSON.stringify([q,kind,searchMode]);
-const isCatalogRoute=()=>!['library','new','edit','title'].includes(location.hash.slice(1).split('/')[0]);
+const isCatalogRoute=()=>!['library','new','edit','title','feed','thread'].includes(location.hash.slice(1).split('/')[0]);
 async function runCatalogSearch(key){
   const run=++searchRun,mode=searchMode,p=parseSearch(q,kind,mode);
   searchResult={key,state:'loading',hits:new Map(),message:''};
@@ -395,9 +396,9 @@ async function runCatalogSearch(key){
     searchResult={key,state:'done',hits,message};
   }catch(e){if(run!==searchRun||key!==searchKey())return;searchResult={key,state:'error',hits:new Map(),message:'Поиск временно недоступен. Попробуй ещё раз.'};}
   if(isCatalogRoute()){
-    const input=app.querySelector('input[name=query]'),draft=input?.value;
+    const input=document.querySelector('#catalogSearch input[name=query]'),draft=input?.value;
     render();
-    if(draft!==undefined&&draft!==q){const next=app.querySelector('input[name=query]');if(next)next.value=draft;}
+    if(draft!==undefined&&draft!==q){const next=document.querySelector('#catalogSearch input[name=query]');if(next)next.value=draft;}
   }
 }
 search=function(value){q=String(value||'').trim().slice(0,200);searchRun++;searchResult={key:'',state:'idle',hits:new Map(),message:''};render();};
@@ -414,7 +415,7 @@ catalog=function(){
   originalCatalog();
   const bar=app.querySelector('.bar');
   if(bar)bar.insertAdjacentHTML('beforebegin','<div class="row filters" aria-label="Режим поиска">'+btn('Подбор по настроению',"setSearchMode('recommend')",searchMode==='recommend'?'active':'')+btn('Поиск по каталогу',"setSearchMode('title')",searchMode==='title'?'active':'')+'</div>');
-  const examples=app.querySelector('.examples');if(examples)examples.insertAdjacentHTML('beforeend',btn('Без мистики',"search('Без мистики')"));
+  
   const input=app.querySelector('input[name=query]');if(input)input.maxLength=200;
   if(!q)return;
   const h=bar?.querySelector('h2');if(h&&searchMode==='recommend')h.firstChild.textContent='Подборка для тебя ';
@@ -424,6 +425,213 @@ catalog=function(){
   if(searchResult.message&&searchResult.state!=='error')app.querySelector('.grid')?.insertAdjacentHTML('beforebegin','<p class="server-status" role="status">'+esc(searchResult.message)+'</p>');
   if(searchResult.state==='done'&&searchResult.hits.size)app.insertAdjacentHTML('beforeend','<p class="muted">Поиск по опубликованным карточкам. '+(searchMode==='recommend'?'До 30 совпадений; подбор по словам и авторским оценкам, не гарантия всех пожеланий.':'До 50 совпадений.')+'</p>');
 };
+
+function catalogWatchingThreads(){return threads.filter(t=>!t.archived&&t.status==='watching'&&recordById(t.titleId)).sort((a,b)=>{const aSeries=recordById(a.titleId).kind==='Сериал',bSeries=recordById(b.titleId).kind==='Сериал';return Number(bSeries)-Number(aSeries)||new Date(b.updatedAt)-new Date(a.updatedAt)})}
+function catalogWatchingBanner(){
+ if(watchError)return '<section class="catalog-watch hero catalog-watch-empty"><h1>Что посмотреть сегодня?</h1><p class="catalog-watch-copy" role="status">'+esc(watchError)+'</p></section>';
+ const active=catalogWatchingThreads();
+ if(!active.length)return '<section class="catalog-watch hero catalog-watch-empty"><span class="eyebrow">вероничка советует!</span><h1>Что посмотреть сегодня?</h1><p class="catalog-watch-copy">Пока новый просмотр не начался, загляни в коллекцию — здесь уже есть из чего выбрать.</p></section>';
+ const t=active.find(x=>x.id===catalogFeaturedId)||active[0];catalogFeaturedId=t.id;const x=recordById(t.titleId),index=active.indexOf(t);
+ const cover='<div class="catalog-watch-cover detailPoster">'+img(x)+'</div>';
+ const controls=active.length>1?'<div class="catalog-watch-switch"><button type="button" aria-label="Предыдущий тред" onclick="catalogShift(-1)">‹</button><span aria-live="polite">'+(index+1)+' / '+active.length+'</span><button type="button" aria-label="Следующий тред" onclick="catalogShift(1)">›</button></div>':'';
+ return '<section class="hero catalog-watch" aria-label="Вероничка смотрит сейчас"><div class="catalog-watch-main"><div class="catalog-watch-info"><span class="eyebrow"><i class="watch-live-dot"></i> вероничка смотрит сейчас</span><h1>'+esc(x.name)+'</h1><p class="catalog-watch-meta">'+esc([x.kind,x.year,x.genre].filter(Boolean).join(' · '))+'</p><p class="catalog-watch-progress">'+esc(wfProgress(t))+'</p><a class="catalog-watch-link" href="#thread/'+esc(t.id)+'">Читать впечатления <span aria-hidden="true">↗</span></a></div><div class="catalog-watch-art">'+cover+'</div></div>'+controls+'<p class="catalog-watch-copy">Скоро — рецензия. А пока выбирай из того, что Вероничка уже советует, или смотри вместе с ней.</p></section>';
+}
+function catalogShift(delta){const active=catalogWatchingThreads();if(!active.length)return;const index=Math.max(0,active.findIndex(x=>x.id===catalogFeaturedId));catalogFeaturedId=active[(index+delta+active.length)%active.length].id;const el=document.querySelector('.catalog-watch');if(el)el.outerHTML=catalogWatchingBanner();}
+
+function wfName(x){return x?.name||'Без названия'}
+function wfProgress(t){let n=t.currentEpisode||0;return recordById(t.titleId)?.kind==='Фильм'?'Фильм · '+statusLabel(t.status):(n?'Сезон '+(t.season||1)+' · '+n+' серия'+(t.totalEpisodes?' из '+t.totalEpisodes:''):'До просмотра')}
+function wfShort(t){return recordById(t.titleId)?.kind==='Фильм'?'Фильм':(t.currentEpisode||0)+' серия'+(t.totalEpisodes?' из '+t.totalEpisodes:'')}
+function wfBar(t){return '<div class="wf-bar"><i style="width:'+Math.min(100,t.totalEpisodes?100*t.currentEpisode/t.totalEpisodes:0)+'%"></i></div>'}
+function wfState(t){return '<span class="tag stateTag '+esc(t.status)+'">'+({watching:'▶ ',paused:'Ⅱ ',completed:'✓ ',dropped:'⊘ '})[t.status]+esc(statusLabel(t.status))+'</span>'}
+function wfCard(t){const x=recordById(t.titleId);return '<article class="panel wf-card">'+wfCover(x)+'<div class="wf-card-main">'+wfState(t)+'<h3>'+esc(wfName(x))+'</h3><p>'+esc(wfShort(t))+'</p>'+wfBar(t)+'<p>'+esc(wfDesc(x))+'</p><a class="wf-btn" href="#'+(t.archived?'title/'+t.titleId:'thread/'+t.id)+'">'+(t.archived?'В карточку':'Открыть тред')+'　→</a></div></article>'}
+function wfFeedPost(t,p){let x=recordById(t.titleId);return '<article class="panel wf-feedpost">'+wfCover(x)+'<div class="wf-post-body"><div class="wf-post-head"><a href="#thread/'+esc(t.id)+'"><b>'+esc(wfName(x))+'</b></a><span class="tag">'+esc(p.episode?p.episode+' серия':'Заметка')+'</span><small class="muted">·　'+esc(rel(p.createdAt))+'</small></div><p>'+esc(p.text)+'</p></div>'+(isAuth()?'<button class="wf-ellipsis" aria-label="Редактировать пост" onclick="wfEditPost(\''+esc(t.id)+'\',\''+esc(p.id)+'\')">···</button>':'')+'</article>'}
+function wfFilterSet(v){wfFilter=v;render()}
+function wfLayoutSet(){wfLayout=wfLayout==='cards'?'dashboard':'cards';render()}
+function feedView(){const author=isAuth(),layout=author?wfLayout:'cards',active=threads.filter(t=>!t.archived&&recordById(t.titleId)),visible=author?threads.filter(t=>recordById(t.titleId)&&(wfFilter==='all'?!t.archived:t.status===wfFilter)):active,posts=active.flatMap(t=>t.posts.map(p=>({t,p}))).sort((a,b)=>Date.parse(b.p.createdAt)-Date.parse(a.p.createdAt));const latest=posts.filter(({t},i)=>posts.findIndex(z=>z.t.id===t.id)===i);let filt=[['all','Все'],['watching','Смотрю'],['paused','Пауза'],['dropped','Брошено'],['completed','Завершено']].map(([v,n])=>'<button class="'+(wfFilter===v?'active':'')+'" onclick="wfFilterSet(\''+v+'\')">'+n+'</button>').join('');let help='<aside class="panel wf-help"><h2>Как это работает</h2>'+[['▷','1. Начни смотреть сериал','Добавь тред и укажи, на какой серии ты сейчас.'],['✎','2. Пиши посты после серий','Делись впечатлениями, теориями и заметками во время просмотра.'],['✓','3. Заверши и перенеси всё в карточку','Когда досмотришь, сохрани итоговые мысли в карточке сериала.']].map(([i,h,p])=>'<div class="wf-step"><div class="wf-symbol">'+i+'</div><div><b>'+h+'</b><p>'+p+'</p></div></div>').join('')+'</aside>';let hero='<section class="wf-hero"><h1>'+ (layout==='cards'?'Смотрю сейчас':'Лента просмотра')+'</h1>'+(author?'<p>'+ (layout==='cards'?'Веди заметки по сериям, пока смотришь сериал':'Параллельно веди заметки по нескольким сериалам')+'</p>':'')+'<div class="row">'+(isAuth()?'<button class="primary" onclick="wfNew()">＋ Начать новый тред</button><button onclick="wfQuick()">✎ Новый пост</button>':'')+'</div></section>';let filter=author?'<div class="row wf-filter">'+filt+'<button class="wf-switch" onclick="wfLayoutSet()">'+(layout==='cards'?'☷ Общая лента':'▦ Карточки')+'</button></div>':'';let cards=visible.map(wfCard).join('')||'<div class="panel wf-empty">Здесь пока нет тредов.</div>';let stream=(layout==='cards'?latest:posts).map(({t,p})=>wfFeedPost(t,p)).join('')||'<div class="panel wf-empty">Пока нет записей.</div>';app.innerHTML=hero+(layout==='cards'?filter+'<section class="wf-grid">'+cards+'</section><section class="wf-bottom"><div><h2>Последние записи</h2>'+stream+'</div>'+(author?help:'')+'</section>':'<div class="wf-stats">'+[['Активных тредов',active.length],['Постов в активной ленте',posts.length],['Брошено',threads.filter(t=>t.status==='dropped').length]].map(([n,v])=>'<div class="panel wf-stat">'+n+'<strong>'+v+'</strong></div>').join('')+'</div>'+filter+'<div class="wf-bottom"><div class="wf-listgrid">'+cards+'</div><div><h2>Общая лента</h2>'+stream+'</div></div>')}
+function wfPostLabel(p,x){return x?.kind==='Фильм'?'Впечатление':p.episode?'Серия '+p.episode:'До просмотра'}
+function wfTimeline(t,archive=false){let x=recordById(t.titleId);return t.posts.map(p=>'<article class="panel wf-threadpost"><span class="wf-author">В</span><div class="wf-post-body"><div class="wf-post-head">'+(archive?'':'<b>Вероника</b>')+'<small class="muted">'+esc(rel(p.createdAt))+'</small>'+(x?.kind==='Фильм'?'':'<span class="tag">Сезон '+(p.season||1)+'</span>')+'<span class="tag">'+esc(wfPostLabel(p,x))+'</span></div><p class="wf-posttext">'+esc(p.text)+'</p></div>'+(isAuth()&&!archive?'<button class="wf-ellipsis" aria-label="Редактировать пост" onclick="wfEditPost(\''+esc(t.id)+'\',\''+esc(p.id)+'\')">···</button>':'')+'</article>').join('')||'<div class="panel wf-empty">Пока нет заметок.</div>'}
+function wfHero(x,t,archive=false){return '<section class="panel wf-detailhero">'+wfCover(x)+'<div><span class="eyebrow">'+esc(x.kind)+'</span><h1>'+esc(x.name)+'</h1>'+(archive?'<p>'+esc([x.year,x.country,x.genre].filter(Boolean).join(' · '))+'</p><p><span class="tag stateTag">'+(t.status==='dropped'?'⊘ Брошено'+(x.kind==='Сериал'?' на '+t.currentEpisode+' серии':''):'✓ Досмотрено')+'</span></p>':'<span class="tag stateTag">'+esc(statusLabel(t.status))+' · '+esc(wfShort(t))+'</span><p>'+esc(wfDesc(x))+'</p>')+'</div></section>'}
+function wfChecks(items){return items.map(([i,x])=>'<div class="wf-check"><i>'+i+'</i><span>'+x+'</span></div>').join('')}
+function threadView(t){if(t.archived){go('title/'+t.titleId);return}let x=recordById(t.titleId);let composer=isAuth()?'<section class="panel wf-composer"><h2>✎　Новый пост</h2><form class="wf-form" onsubmit="event.preventDefault();wfAddPost(\''+esc(t.id)+'\',this)"><textarea id="wfPostText" name="text" required placeholder="Что думаешь после просмотра?">'+esc(wfDrafts.get(t.id)?.text||'')+'</textarea><div class="row"><div class="wf-controls">'+(x.kind==='Фильм'?'':'<select name="season" aria-label="Сезон">'+Array.from({length:Math.min(1000,Math.max(10,t.season||1))},(_,i)=>'<option value="'+(i+1)+'" '+((wfDrafts.get(t.id)?.season??t.season??1)===i+1?'selected':'')+'>Сезон '+(i+1)+'</option>').join('')+'</select><select name="episode" aria-label="Серия"><option value="0" '+((wfDrafts.get(t.id)?.episode??t.currentEpisode??0)===0?'selected':'')+'>До просмотра</option>'+Array.from({length:Math.min(10000,Math.max(t.totalEpisodes||30,t.currentEpisode||0))},(_,i)=>'<option value="'+(i+1)+'" '+((wfDrafts.get(t.id)?.episode??t.currentEpisode)===i+1?'selected':'')+'>Серия '+(i+1)+'</option>').join('')+'</select>')+'</div><button class="primary">Опубликовать</button></div></form></section>':'';app.innerHTML='<a class="wf-back" href="#feed">‹ Назад к тредам</a>'+wfHero(x,t)+'<div class="wf-threadgrid"><div>'+composer+wfTimeline(t)+'</div><aside class="wf-side"><section class="panel"><h2>Статус треда</h2><b>'+esc(statusLabel(t.status))+' · '+esc(wfShort(t))+'</b>'+wfBar(t)+'<div class="row">'+(t.moods||[]).map(m=>'<span class="tag">'+esc(m)+'</span>').join('')+'</div>'+(isAuth()?'<div class="row"><button onclick="wfPause(\''+esc(t.id)+'\')">'+(t.status==='paused'?'▶ Продолжить':'Ⅱ Пауза')+'</button><button onclick="wfFinish(\''+esc(t.id)+'\',\'dropped\')">× Бросить</button><button onclick="wfFinish(\''+esc(t.id)+'\',\'completed\')">✓ Завершить просмотр</button><button onclick="wfEditProgress(\''+esc(t.id)+'\')">Изменить прогресс</button></div>':'')+'</section>'+(isAuth()?'<section class="panel"><h2>Что перейдёт в карточку</h2>'+wfChecks([['◯','все посты по сериям'],['☆','итоговая оценка'],['✓','статус: досмотрено / брошено'],['☷','короткий вывод']])+'</section>':'')+'</aside></div>'}
+function wfQuick(){wfGuard(()=>{let a=threads.filter(t=>!t.archived);if(!a.length)return wfNew();wfDialog('Новый пост','<label>Выбери тред<select name="id">'+a.map(t=>'<option value="'+esc(t.id)+'">'+esc(wfName(recordById(t.titleId)))+'</option>').join('')+'</select></label>',f=>{go('thread/'+f.get('id'));setTimeout(()=>document.querySelector('#wfPostText')?.focus(),50)},'Продолжить')})}
+
+/* Watch feed v7: only explicit public watch data; existing private catalog and Auth unchanged. */
+let threads=[], wfFilter='all', wfLayout='cards', catalogFeaturedId=null, wfSaving=false, watchError='';
+const wfDrafts=new Map();
+const WATCH_TABLE='/rest/v1/nuglyan_watch_threads';
+const timestamp=()=>new Date().toISOString();
+const isAuth=()=>admin===true;
+const threadById=id=>threads.find(t=>t.id===id);
+const recordById=id=>publicRows.find(x=>x.id===id);
+const activeThreadByTitle=id=>threads.find(t=>t.titleId===id&&!t.archived);
+const statusLabel=status=>({watching:'Смотрю',paused:'Пауза',completed:'Завершено',dropped:'Брошено'}[status]||status);
+const verdictLabel=verdict=>({yes:'советую',no:'не советую',maybe:'с оговорками'}[verdict]||'');
+function rel(iso){const time=new Date(iso);return Number.isNaN(time.getTime())?'':time.toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'});}
+function wfCover(x){return '<div class="wf-cover">'+(x?img(x):'<span>—</span>')+'</div>';}
+const wfDesc=x=>x?.desc||'';
+function wfGuard(fn){if(!isAuth()||wfSaving)return;if(watchError){alert(watchError);return;}return fn();}
+function wfNumber(n,min,max){n=Number(n);if(!Number.isInteger(n)||n<min||n>max)throw Error('Проверь сезон и количество серий');return n;}
+function wfProgressValues(f){const season=wfNumber(f.get('season')||1,1,1000),ep=wfNumber(f.get('ep')||0,0,10000),total=wfNumber(f.get('total')||0,0,10000);if(total&&ep>total)throw Error('Просмотрено больше серий, чем указано всего.');return {season,currentEpisode:ep,totalEpisodes:total};}
+function wfPayload(t){
+ if(!uuid(t.id)||!uuid(t.titleId)||!['watching','paused','completed','dropped'].includes(t.status))throw Error('Некорректный тред');
+ if(Boolean(t.archived)!==['completed','dropped'].includes(t.status))throw Error('Некорректный статус');
+ const season=wfNumber(t.season||1,1,1000),currentEpisode=wfNumber(t.currentEpisode||0,0,10000),totalEpisodes=wfNumber(t.totalEpisodes||0,0,10000);
+ if(totalEpisodes&&currentEpisode>totalEpisodes)throw Error('Проверь количество серий');
+ const posts=(t.posts||[]).map(p=>{if(!uuid(p.id)||typeof p.text!=='string'||!p.text.trim())throw Error('Пост не может быть пустым');return {id:p.id,season:wfNumber(p.season||1,1,1000),episode:wfNumber(p.episode||0,0,10000),text:p.text,createdAt:p.createdAt};});
+ const payload={id:t.id,titleId:t.titleId,status:t.status,archived:!!t.archived,season,currentEpisode,totalEpisodes,createdAt:t.createdAt,updatedAt:t.updatedAt,posts};
+ if(t.archived){payload.summary=str(t.summary);payload.verdict=['yes','no','maybe'].includes(t.verdict)?t.verdict:'unset';payload.rating=t.rating==null?null:score(t.rating);}
+ return payload;
+}
+async function loadWatchThreads(){
+ try{
+  const rows=await readAll(WATCH_TABLE+'?select=id,entry_id,payload,revision&order=id');
+  threads=rows.filter(r=>recordById(r.entry_id)).map(r=>({...wfPayload({...r.payload,id:r.id,titleId:r.entry_id}),revision:r.revision}));
+  watchError='';
+ }catch(e){threads=threads.filter(t=>recordById(t.titleId));watchError='Лента временно недоступна. Обнови страницу.';console.warn('Watch feed:',e);}
+}
+const loadPublicBeforeWatch=loadPublic;
+loadPublic=async function(){await loadPublicBeforeWatch();await loadWatchThreads();};
+function wfRemember(t,revision){
+ const value={...t,revision};const idx=threads.findIndex(v=>v.id===t.id);
+ if(idx<0)threads.unshift(value);else threads[idx]=value;
+}
+async function wfPersist(t,previous){
+ if(!admin||!session)throw Error('Нет доступа');
+ if(watchError)throw Error('Лента недоступна. Обнови страницу перед сохранением.');
+ const payload=wfPayload({...t,updatedAt:timestamp()});
+ if(previous?.archived)throw Error('Тред уже завершён');
+ if(previous&&previous.titleId!==payload.titleId)throw Error('Нельзя изменить произведение треда');
+ const body={id:payload.id,entry_id:payload.titleId,payload,revision:1};
+ if(!previous){
+  const rows=await request(WATCH_TABLE+'?select=id,revision',{method:'POST',auth:true,prefer:'return=representation',body});
+  if(rows?.length!==1)throw Error('Создание треда не подтверждено');
+  wfRemember(payload,rows[0].revision);return;
+ }
+ if(payload.archived){
+  const record=privateRows.find(x=>x.id===payload.titleId);
+  if(!record)throw Error('Карточка недоступна');
+  await flush(record);
+  const result=await rpc('nuglyan_finish_watch',{p_id:payload.id,p_revision:previous.revision,p_entry_version:versions.get(record.id)?.version,p_payload:payload},true);
+  if(!result||!Number.isInteger(result.revision))throw Error('Завершение не подтверждено');
+  wfRemember(payload,result.revision);
+  if(payload.rating!=null){record.score=payload.rating;if(record.draft)record.draft.score=payload.rating;if(versions.has(record.id))versions.get(record.id).version=result.entryVersion;}
+  try{await loadPublic();}catch(e){alert('Тред сохранён. Обнови страницу, чтобы увидеть обновлённую карточку.');}
+  return;
+ }
+ const rows=await request(WATCH_TABLE+'?id=eq.'+payload.id+'&revision=eq.'+previous.revision+'&select=id,revision',{method:'PATCH',auth:true,prefer:'return=representation',body:{payload,revision:previous.revision+1}});
+ if(rows?.length!==1)throw Error('Тред изменился на другом устройстве. Скопируй текст и обнови страницу.');
+ wfRemember(payload,rows[0].revision);
+}
+function wfClose(){document.getElementById('wfDialog')?.remove();}
+function wfDialog(title,body,handler,label='Сохранить'){
+ wfClose();const d=document.createElement('dialog');d.id='wfDialog';d.setAttribute('aria-label',title);
+ if(['Личный кабинет','Вход в личный кабинет'].includes(title))d.classList.add('account-dialog');
+ d.innerHTML='<h2>'+esc(title)+'</h2><form class="wf-form">'+body+'<div class="wf-dialog-actions"><button type="button" onclick="wfClose()">Отмена</button><button type="submit" class="primary">'+esc(label)+'</button></div><p class="muted" role="status" id="wf-error"></p></form>';
+ document.body.appendChild(d);const form=d.querySelector('form');
+ d.addEventListener('cancel',e=>{if(wfSaving)e.preventDefault();else wfClose();});
+ form.onsubmit=async e=>{e.preventDefault();if(wfSaving)return;const data=new FormData(form);const controls=[...form.querySelectorAll('button,input,textarea,select')];wfSaving=true;controls.forEach(b=>b.disabled=true);
+  try{await handler(data);wfClose();render();}
+  catch(err){d.querySelector('#wf-error').textContent=err.message||'Не удалось сохранить. Повтори попытку.';}
+  finally{wfSaving=false;controls.forEach(b=>b.disabled=false);}
+ };
+ d.showModal();
+}
+function wfAccount(){
+ if(!ready||wfSaving)return;if(!admin)return loginScreen();
+ wfDialog('Личный кабинет','<p>Управление медиатекой и лентой просмотра.</p><div class="row"><button type="button" onclick="wfClose();go(\'library\')">Моя медиатека</button><button type="button" onclick="wfClose();go(\'feed\')">Лента просмотра</button><button type="button" onclick="downloadBackup()">Экспорт JSON</button><button type="button" onclick="wfExport()">Экспорт ленты JSON</button></div>',async()=>{await signout();},'Выйти');
+}
+loginScreen=function(message=''){
+ wfDialog('Вход в личный кабинет','<p class="muted">Редактировать медиатеку может только администратор.</p><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Пароль<input type="password" name="password" autocomplete="current-password" required></label><p class="muted">'+esc(message)+'</p>',async f=>{
+  try{acceptSession(await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email:f.get('email'),password:f.get('password')}}));
+   admin=(await rpc('kinoteka_is_admin',{},true))===true;if(!admin)throw Error('Доступ не предоставлен');
+   await loadPublic();await hydratePrivate();refreshPublishedRatings().catch(e=>console.warn('Rating refresh:',e));
+  }catch(e){session=null;admin=false;privateRows=[];privateIndex={};versions.clear();throw e;}
+ },'Войти');
+};
+async function wfCreateTitle(name,kind){
+ if(!admin)throw Error('Нет доступа');
+ name=name.trim();if(!name)throw Error('Укажи название произведения.');if(!['Сериал','Фильм'].includes(kind))throw Error('Укажи формат.');
+ const same=x=>str(x.draft?.name||x.name).trim().toLowerCase()===name.toLowerCase()&&x.kind===kind;
+ const existing=publicRows.find(same);if(existing)return existing;
+ if(privateRows.some(same))throw Error('Карточка уже есть в медиатеке. Сначала опубликуй её.');
+ const x={id:crypto.randomUUID(),name,kind,pub:false};
+ const rows=await request('/rest/v1/kinoteka_entries?select=id,version',{method:'POST',auth:true,prefer:'return=representation',body:{id:x.id,source_key:'user:'+x.id,title:name,original_json:JSON.stringify(x)}});
+ if(rows?.length!==1)throw Error('Создание карточки не подтверждено');
+ versions.set(x.id,{version:rows[0].version,source_key:'user:'+x.id,legacyId:x.id});privateRows.unshift(x);
+ const published={...x,pub:true};
+ try{await resolveMetadata(published,{persist:false});}catch(e){console.warn('Metadata:',e);}
+ const version=await rpc('nuglyan_commit_card',{p_id:x.id,p_version:versions.get(x.id).version,p_title:name,p_original_json:JSON.stringify(cleanRecord(published)),p_action:'publish',p_card:snapshot(published)},true);
+ versions.get(x.id).version=version;Object.assign(x,published);await loadPublic();
+ const result=recordById(x.id);if(!result)throw Error('Карточка создана, но каталог не обновился. Обнови страницу.');return result;
+}
+function wfNew(titleId=''){wfGuard(()=>wfDialog('Начать новый тред','<label>Произведение из каталога<select name="id"><option value="">Новое произведение</option>'+publicRows.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===titleId?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label><label>Название нового произведения<input name="name" placeholder="Если его ещё нет в каталоге"></label><label>Формат<select name="kind"><option>Сериал</option><option>Фильм</option></select></label><div class="row"><label>Сезон <input name="season" type="number" min="1" max="1000" value="1"></label><label>Просмотрено серий <input name="ep" type="number" min="0" max="10000" value="0"></label><label>Всего серий <input name="total" type="number" min="1" max="10000"></label></div><label>Первая публичная заметка<textarea name="text" placeholder="Начала смотреть…"></textarea></label><p class="muted">Тред, посты и новая карточка будут видны всем посетителям.</p>',async f=>{
+ const values=wfProgressValues(f);let x=recordById(f.get('id'));
+ if(!x)x=await wfCreateTitle(str(f.get('name')),f.get('kind'));
+ const existing=activeThreadByTitle(x.id);if(existing){go('thread/'+existing.id);return;}
+ const t={id:crypto.randomUUID(),titleId:x.id,status:'watching',...values,createdAt:timestamp(),updatedAt:timestamp(),posts:[]};
+ if(x.kind==='Фильм')Object.assign(t,{season:1,currentEpisode:0,totalEpisodes:0});
+ if(str(f.get('text')).trim())t.posts.push({id:crypto.randomUUID(),season:t.season,episode:t.currentEpisode,text:f.get('text'),createdAt:timestamp()});
+ await wfPersist(t);go('thread/'+t.id);
+ },'Создать тред'));}
+async function wfAddPost(id,form){
+ if(!isAuth()||wfSaving)return;let t=threadById(id);if(!t||t.archived)return;const f=new FormData(form),text=str(f.get('text'));if(!text.trim())return;
+ const b=form.querySelector('button'),controls=[...form.querySelectorAll('button,input,textarea,select')];wfSaving=true;controls.forEach(e=>e.disabled=true);
+ try{const season=wfNumber(f.get('season')||1,1,1000),ep=wfNumber(f.get('episode')||0,0,10000),next=copy(t);
+ next.posts.push({id:crypto.randomUUID(),season,episode:ep,text,createdAt:timestamp()});
+ if(season>next.season){next.season=season;next.currentEpisode=ep;next.totalEpisodes=0;}else if(season===next.season)next.currentEpisode=Math.max(next.currentEpisode,ep);
+ await wfPersist(next,t);wfDrafts.delete(id);render();}catch(e){alert(e.message);}finally{wfSaving=false;controls.forEach(e=>e.disabled=false);}
+}
+async function wfPause(id){if(!isAuth()||wfSaving)return;const t=threadById(id);if(!t||t.archived)return;wfSaving=true;try{await wfPersist({...t,status:t.status==='paused'?'watching':'paused'},t);render();}catch(e){alert(e.message);}finally{wfSaving=false;}}
+function wfEditProgress(id){const t=threadById(id);if(!admin||!t||t.archived)return;wfDialog('Прогресс просмотра','<label>Сезон <input name="season" type="number" min="1" max="1000" value="'+t.season+'"></label><label>Просмотрено серий <input name="ep" type="number" min="0" max="10000" value="'+t.currentEpisode+'"></label><label>Всего серий <input name="total" type="number" min="1" max="10000" value="'+(t.totalEpisodes||'')+'"></label>',async f=>wfPersist({...t,...wfProgressValues(f)},t));}
+function wfEditPost(id,pid){const t=threadById(id),p=t?.posts.find(p=>p.id===pid);if(!admin||!p||t.archived)return;wfDialog('Редактировать пост','<label>Текст<textarea name="text" required>'+esc(p.text)+'</textarea></label><label>Сезон <input name="season" type="number" min="1" max="1000" value="'+p.season+'"></label><label>Серия <input name="episode" type="number" min="0" max="10000" value="'+p.episode+'"></label><button type="button" onclick="wfDeletePost(\''+esc(id)+'\',\''+esc(pid)+'\')">Удалить пост</button>',async f=>{const next=copy(t),p=next.posts.find(p=>p.id===pid);Object.assign(p,{text:f.get('text'),season:wfNumber(f.get('season'),1,1000),episode:wfNumber(f.get('episode'),0,10000)});await wfPersist(next,t);});}
+async function wfDeletePost(id,pid){const t=threadById(id);if(!admin||!t||t.archived||wfSaving||!confirm('Удалить эту запись?'))return;wfSaving=true;try{await wfPersist({...t,posts:t.posts.filter(p=>p.id!==pid)},t);wfClose();render();}catch(e){alert(e.message);}finally{wfSaving=false;}}
+function wfFinish(id,status){const t=threadById(id),x=recordById(t?.titleId);if(!admin||!t||!x||t.archived)return;
+ if(wfDrafts.has(id)&&!confirm('В треде есть неопубликованный пост. Завершить просмотр без него?'))return;
+ wfDialog(status==='dropped'?'Бросить просмотр':'Завершить просмотр','<p class="muted">Все записи сохранятся в карточке произведения. Остальные треды останутся в ленте.</p>'+(x.kind==='Сериал'?'<label>Просмотрено серий <input type="number" min="0" max="10000" name="ep" value="'+t.currentEpisode+'"></label>':'')+'<label>Итоговая оценка / 10 <input type="number" min="1" max="10" step="1" name="rating" value="'+esc(x.score??'')+'"></label><label>Рекомендация<select name="verdict"><option value="unset">Не выбрано</option><option value="yes">Советую</option><option value="no">Не советую</option><option value="maybe">С оговорками</option></select></label><label>Итог после просмотра<textarea name="summary" placeholder="Почему решила досмотреть или бросить?"></textarea></label>',async f=>{
+ const ep=wfNumber(f.get('ep')??t.currentEpisode,0,10000),rating=f.get('rating')?score(f.get('rating')):null;
+ if(t.totalEpisodes&&ep>t.totalEpisodes)throw Error('Проверь количество серий');
+ await wfPersist({...t,currentEpisode:ep,status,archived:true,summary:f.get('summary'),verdict:f.get('verdict'),rating},t);wfDrafts.delete(id);go('title/'+x.id);
+ },'Перенести в карточку');
+}
+const wfOriginalDetail=detail;
+async function wfExport(){if(!admin)return;try{const rows=await readAll(WATCH_TABLE+'?select=id,entry_id,payload,revision&order=id',true);const blob=new Blob([JSON.stringify(rows,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nuglyan-watch-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){alert('Не удалось выгрузить ленту: '+e.message);}}
+const libraryBeforeWatch=library;
+library=function(){libraryBeforeWatch();app.querySelector('.admin-tools')?.insertAdjacentHTML('beforeend','<button onclick="wfExport()">Экспорт ленты JSON</button>');};
+function wfArchiveView(x,t,older,active){
+ wfOriginalDetail(x);app.querySelector('.detail')?.remove();app.querySelector('.scoreboard')?.remove();app.querySelector(':scope > a:first-child')?.remove();const original=app.innerHTML;
+ app.innerHTML='<a class="wf-back" href="#">‹ В каталог</a>'+wfHero(x,t,true)+ratingBlock(x,false)+watchAction(x)+(active?'<section class="panel"><div class="row"><span class="tag stateTag">Новый просмотр · '+esc(statusLabel(active.status))+'</span><a class="wf-btn" href="#thread/'+esc(active.id)+'">Открыть тред →</a></div></section>':admin?'<div class="row wf-archive-actions">'+btn('Начать новый тред',"wfNew('"+x.id+"')",'primary')+'</div>':'')+'<div class="wf-archive-grid"><div><section class="panel"><div class="row between"><h2>Итог после просмотра</h2>'+(t.verdict!=='unset'?'<span class="tag wf-verdict">'+esc(verdictLabel(t.verdict))+'</span>':'')+'</div><p class="wf-posttext">'+esc(t.summary||'Итоговый комментарий не добавлен.')+'</p>'+(t.rating!=null&&Number(t.rating)!==Number(x.score)?'<p>Оценка этого просмотра: '+esc(t.rating)+'/10</p>':'')+'</section><section class="panel"><h2>Лента просмотра</h2><p class="muted" style="margin-bottom:18px">Тред завершён и перенесён в карточку произведения.</p>'+wfTimeline(t,true)+'</section>'+older.map(a=>'<details class="panel"><summary>Предыдущий просмотр · '+esc(rel(a.updatedAt))+'</summary>'+wfArchivePanel(a)+'</details>').join('')+'</div><aside><section class="panel wf-side"><h2>Что сохранено</h2>'+wfChecks([['✓','статус просмотра'],['✓','посты по сериям'],['✓','итоговая оценка (если указана)'],['✓','личный вывод']])+'</section></aside></div><details class="panel wf-original-card"><summary>О произведении и авторский разбор</summary><div id="wfOriginalCard">'+original+'</div></details>';
+ loadExtras(x,false);
+}
+function wfArchivePanel(t){return '<section class="panel"><div class="row between"><h2>Итог после просмотра</h2><span class="tag stateTag">'+esc(statusLabel(t.status))+'</span></div>'+(t.verdict!=='unset'?'<span class="tag wf-verdict">'+esc(verdictLabel(t.verdict))+'</span>':'')+(t.rating!=null?'<p>Итоговая оценка: '+esc(t.rating)+'/10</p>':'')+'<p class="wf-posttext">'+esc(t.summary||'Итоговый комментарий не добавлен.')+'</p><h3>Лента просмотра</h3>'+wfTimeline(t,true)+'</section>';}
+detail=function(x){
+ const active=activeThreadByTitle(x.id),archived=threads.filter(t=>t.titleId===x.id&&t.archived).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+ if(archived.length)return wfArchiveView(x,archived[0],archived.slice(1),active);
+ wfOriginalDetail(x);
+ if(active||admin){app.querySelector('.detail')?.insertAdjacentHTML('afterend','<section class="panel"><div class="row between"><h2>Лента просмотра</h2>'+(active?'<a class="tag" href="#thread/'+esc(active.id)+'">Открыть тред →</a>':btn('Начать тред просмотра',"wfNew('"+x.id+"')",'primary'))+'</div>'+(active?'<p>'+esc(wfProgress(active))+' · '+esc(statusLabel(active.status))+'</p>'+wfTimeline({...active,posts:active.posts.slice(-3)},true):'')+'</section>');}
+
+};
+const baseRenderWatch=render;
+render=function(){
+ if(!ready)return;
+ let [route,id]=location.hash.slice(1).split('/');
+ const privateRoute=['library','new','edit'].includes(route);
+ if(privateRoute&&!admin){history.replaceState(null,'',location.pathname+location.search);route='';id=undefined;}
+ const t=threadById(id);
+ document.body.classList.toggle('watch-mode',route==='feed'||route==='thread'||(route==='title'&&threads.some(t=>t.titleId===id&&t.archived)));
+ document.body.classList.toggle('wf-public',!admin);
+ if(route==='feed'||route==='thread'){
+  document.body.classList.remove('light');db=publicRows;kpIndex=publicIndex;
+  if(route==='feed')feedView();else if(t&&recordById(t.titleId)){threadView(t);const form=app.querySelector('.wf-composer form');if(form)form.addEventListener('input',()=>{const f=new FormData(form),text=str(f.get('text'));if(text)wfDrafts.set(t.id,{text,season:Number(f.get('season')||1),episode:Number(f.get('episode')||0)});else wfDrafts.delete(t.id);});}else app.innerHTML='<section class="panel">Тред не найден. <a href="#feed">К ленте</a></section>';
+  if(watchError)app.insertAdjacentHTML('afterbegin','<p class="server-status" role="status">'+esc(watchError)+'</p>');
+ }else baseRenderWatch();
+ document.getElementById('authorNav').hidden=!admin;
+ document.querySelector('.avatar').setAttribute('aria-label',admin?'Меню автора':'Вход автора');
+ const input=document.querySelector('#catalogSearch input[name=query]');if(document.activeElement!==input)input.value=q;
+};
+const baseSearchWatch=search;
+search=function(value){if(!isCatalogRoute())history.replaceState(null,'',location.pathname+location.search);const input=document.querySelector('#catalogSearch input[name=query]');input.value=String(value||'').trim().slice(0,200);baseSearchWatch(value);};
+document.getElementById('catalogSearch').addEventListener('submit',e=>{e.preventDefault();search(e.currentTarget.elements.query.value);requestAnimationFrame(()=>document.querySelector('.bar')?.scrollIntoView({block:'start',behavior:'smooth'}));});
+window.addEventListener('beforeunload',e=>{if(wfSaving||wfDrafts.size){e.preventDefault();e.returnValue='';}});
 
 window.addEventListener('beforeunload',e=>{if(unsaved()||busy){e.preventDefault();e.returnValue='';}});
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0);});
