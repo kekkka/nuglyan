@@ -10,7 +10,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const text='  Полная заметка\nбез сокращений <script>  ';
 const server=http.createServer(async(req,res)=>{
  try{const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/\/$/,'/index.html'));if(!p.startsWith(root+path.sep))throw Error('path');
- const data=await fs.readFile(p);res.setHeader('content-type',p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.png')?'image/png':'text/html; charset=utf-8');res.end(data);}
+ const data=await fs.readFile(p);res.setHeader('content-type',p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.png')?'image/png':p.endsWith('.woff2')?'font/woff2':p.endsWith('.woff')?'font/woff':'text/html; charset=utf-8');res.end(data);}
  catch(e){res.statusCode=404;res.end();}
 });
 async function scenario(browserType,mobile,base){
@@ -110,6 +110,11 @@ async function scenario(browserType,mobile,base){
   await page.locator('form.createCard button[type=submit]').click();await wait(page,'#editor');
   const imported=[...db.values()].map(r=>JSON.parse(r.original_json)).find(r=>r.kinopoiskId==='444');assert.ok(imported);assert.equal(imported.kind,'Фильм');assert.equal(imported.desc,metaFor(444).synopsis);assert.equal([...pubs.values()].some(r=>r.card.kinopoiskId==='444'),false);
   assert.equal(lookups,3,'preview and submit share one provider request per ID');
+  await page.goto(base+'/#catalog');await wait(page,'.grid .poster');await page.getByRole('button',{name:'Фильтры',exact:true}).click();await wait(page,'#nugFilterDialog');await page.getByRole('button',{name:'Применить'}).click();await page.locator('#nugFilterDialog').waitFor({state:'detached'});await checkLayout(page);
+  await page.goto(base+'/#');await wait(page,'.catalog-watch');
+  for(const width of [320,360,390,430,768,1024,1440]){await page.setViewportSize({width,height:900});await checkLayout(page);const before=await page.locator('.catalog-watch').boundingBox();const next=page.locator('.catalog-watch-switch button[aria-label="Следующий тред"]');if(await next.count()){assert.equal(await page.locator('.catalog-watch .catalog-watch-switch').count(),0);await next.click();const after=await page.locator('.catalog-watch').boundingBox();assert.equal(after.height,before.height);assert.equal(after.width,before.width);}}
+  assert.equal(await page.locator('header nav a[aria-current=page]').count(),1);
+  assert.ok(await page.evaluate(async()=>{await document.fonts.ready;return [...document.fonts].some(f=>f.family==='Montserrat'&&f.status==='loaded')}),'Montserrat loaded');
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
 
   console.log('PASS '+browserType.name()+' '+(mobile?'mobile':'desktop')+': catalog, access, login, two threads, drafts, retry, posts, progress, pause/resume, archive, cross-context public read, search/reset, layout.');

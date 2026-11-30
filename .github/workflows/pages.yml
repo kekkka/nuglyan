@@ -38,7 +38,11 @@ jobs:
         run: node --test tests/*.test.js
       - name: Install pinned browser test runtime
         run: |
-          npm install --no-save --no-package-lock playwright@1.56.1
+          npm install --no-save --no-package-lock playwright@1.56.1 @fontsource/montserrat@5.3.0
+          mkdir -p frontend/fonts
+          cp node_modules/@fontsource/montserrat/{400,500,600,700}.css frontend/fonts/
+          cp -r node_modules/@fontsource/montserrat/files frontend/fonts/
+          cp node_modules/@fontsource/montserrat/LICENSE frontend/fonts/
           npx playwright install --with-deps chromium webkit
       - name: Browser UAT (isolated API fixtures)
         run: node tests/browser-uat.cjs
@@ -46,6 +50,8 @@ jobs:
         run: |
           test -s frontend/index.html
           test -s frontend/style.css
+          test -s frontend/redesign.css
+          test -s frontend/fonts/700.css
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: validate
@@ -57,11 +63,19 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Prepare local Montserrat assets
+        run: |
+          npm install --no-save --no-package-lock @fontsource/montserrat@5.3.0
+          mkdir -p frontend/fonts
+          cp node_modules/@fontsource/montserrat/{400,500,600,700}.css frontend/fonts/
+          cp -r node_modules/@fontsource/montserrat/files frontend/fonts/
+          cp node_modules/@fontsource/montserrat/LICENSE frontend/fonts/
       - uses: actions/configure-pages@v5
       - name: Prepare site
         run: |
           mkdir -p _site
-          cp frontend/index.html frontend/style.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png _site/
+          cp frontend/index.html frontend/style.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png frontend/redesign.css _site/
+          cp -r frontend/fonts _site/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
