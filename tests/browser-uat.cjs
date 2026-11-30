@@ -16,7 +16,7 @@ const server=http.createServer(async(req,res)=>{
 async function scenario(browserType,mobile,base){
  const browser=await browserType.launch({headless:true});
  const db=new Map([[A,{id:A,source_key:'fixture:a',version:1,original_json:JSON.stringify({id:A,name:'Тестовый сериал',kind:'Сериал',pub:true,review:'Исходная рецензия',privateNote:'PRIVATE_SENTINEL',score:6})}],[B,{id:B,source_key:'fixture:b',version:1,original_json:JSON.stringify({id:B,name:'Тестовый фильм',kind:'Фильм',pub:true,score:7})}]]);
- const pubs=new Map([[A,{entry_id:A,card:{title:'Тестовый сериал',type:'series',authorRating:6,authorReview:'Исходная рецензия',kinopoiskRating:7,imdbRating:8}}],[B,{entry_id:B,card:{title:'Тестовый фильм',type:'film',authorRating:7,kinopoiskRating:8,imdbRating:7}}]]);
+ const pubs=new Map([[A,{entry_id:A,card:{title:'Тестовый сериал',type:'series',recommended:true,authorRating:6,authorReview:'Исходная рецензия',kinopoiskRating:7,imdbRating:8}}],[B,{entry_id:B,card:{title:'Тестовый фильм',type:'film',authorRating:7,kinopoiskRating:8,imdbRating:7}}]]);
  const threads=new Map();let rejectNext=false,lookups=0,failDraft=false;
  const metaFor=id=>({kinopoiskId:id,title:id===333?'Импортированный сериал':id===444?'Импортированный фильм':'Тестовый фильм',isSeries:id===333,type:id===333?'tv-series':'movie',year:2024,posterUrl:'https://image.openmoviedb.com/fixture.jpg',synopsis:'Описание из Кинопоиска без обрезки.',genres:['Драма','Детектив'],countries:['Россия'],kinopoiskRating:8.1,imdbRating:7.9,director:'Режиссёр',actors:['Актёр'],seasons:id===333?[{number:1,episodesCount:8}]:[],fetchedAt:new Date().toISOString()});
  const errors=[],unexpected=[];
@@ -160,20 +160,22 @@ async function scenario(browserType,mobile,base){
   assert.deepEqual((await titles()).sort(),[...expectedTitles].sort(),'genre filter includes both matching titles and excludes nonmatching title');
   await page.getByLabel('Сортировка').selectOption('name');
   assert.deepEqual(await titles(),[...expectedTitles].sort((a,b)=>a.localeCompare(b,'ru')),'sorting preserves the active genre filter');
-  await page.getByRole('button',{name:'Сериалы',exact:true}).click();
+  await page.locator('.format-segment').getByRole('button',{name:'Сериалы',exact:true}).click();
   assert.deepEqual(await titles(),['Импортированный сериал'],'format and genre filters intersect');
-  await page.getByRole('button',{name:'Все',exact:true}).click();
+  await page.locator('.format-segment').getByRole('button',{name:'Все',exact:true}).click();
   await page.getByRole('button',{name:'Фильтры',exact:true}).click();
   await page.getByRole('button',{name:'Сбросить',exact:true}).click();
   await page.getByRole('button',{name:'Применить'}).click();
   assert.equal(await page.locator('.grid .poster').count(),3);
   assert.equal(await page.getByLabel('Сортировка').inputValue(),'name');await checkLayout(page);
+  if(!mobile){await page.locator('.top-links').getByRole('button',{name:'Сериалы',exact:true}).click();assert.equal(await page.locator('.grid .poster').count(),2);await page.locator('.top-links').getByRole('button',{name:'Фильмы',exact:true}).click();assert.deepEqual(await titles(),['Тестовый фильм']);await page.locator('.format-segment').getByRole('button',{name:'Все',exact:true}).click();}
+  await fs.mkdir('qa-screens',{recursive:true});await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'qa-screens/'+browserType.name()+'-catalog.png',fullPage:true});
   await page.goto(base+'/#');await wait(page,'.catalog-watch');
   await fs.mkdir('qa-screens',{recursive:true});
   for(const width of [320,360,390,430,768,1024,1440]){await page.setViewportSize({width,height:900});await checkLayout(page);const navBox=await page.locator('header nav').boundingBox();assert.ok(navBox&&navBox.height>0);if(width<768){assert.ok(await page.locator('.avatar').evaluate(el=>el.getBoundingClientRect().height>=48));assert.ok(await page.locator('.mobile-search').evaluate(el=>el.getBoundingClientRect().height>=48));}assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replaceAll('"','').trim()),'Montserrat');const before=await page.locator('.catalog-watch').boundingBox();const next=page.locator('.catalog-watch-switch button[aria-label="Следующий тред"]');if(await next.count()){assert.equal(await page.locator('.catalog-watch .catalog-watch-switch').count(),0);await next.click();const after=await page.locator('.catalog-watch').boundingBox();assert.equal(after.height,before.height);assert.equal(after.width,before.width);}const synopsis=page.locator('.catalog-watch-synopsis');if(await synopsis.count()){const bounds=await synopsis.boundingBox();assert.ok(bounds&&bounds.height>0,'synopsis must not collapse at '+width);}await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'qa-screens/'+browserType.name()+'-home-'+width+'.png',fullPage:true});}
-  assert.equal(await page.locator('header nav a[aria-current=page]').count(),1);assert.equal(await page.locator('.nug-recommend').count(),1);assert.equal(await page.locator('.pickbar').count(),1);assert.equal(await page.locator('.nug-watching').count(),1);assert.equal(await page.locator('.home-grid').count(),1);
+  assert.equal(await page.locator('header nav a[aria-current=page]').count(),1);assert.equal(await page.locator('.nug-recommend').count(),1);assert.equal(await page.locator('.nug-recommend .cinema-card').count(),1);assert.equal(await page.locator('.nug-recommend .cinema-card strong').innerText(),'Тестовый сериал');assert.equal(await page.locator('.pickbar').count(),1);assert.equal(await page.locator('.nug-watching').count(),1);assert.equal(await page.locator('.home-grid').count(),1);
   assert.ok(await page.evaluate(async()=>{await document.fonts.ready;return [...document.fonts].some(f=>f.family==='Montserrat'&&f.status==='loaded')}),'Montserrat loaded');
-  await page.goto(base+'/#feed');await wait(page,'.wf-hero');await page.setViewportSize({width:mobile?390:1440,height:900});await checkLayout(page);await page.screenshot({path:'qa-screens/'+browserType.name()+'-feed.png'});
+  await page.goto(base+'/#feed');await wait(page,'.wf-hero');await page.setViewportSize({width:mobile?390:1440,height:900});await checkLayout(page);await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'qa-screens/'+browserType.name()+'-feed.png',fullPage:true});
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
 
   console.log('PASS '+browserType.name()+' '+(mobile?'mobile':'desktop')+': catalog, access, login, two threads, drafts, retry, posts, progress, pause/resume, archive, cross-context public read, search/reset, exact-link import, responsive layout, banner dimensions, font, filters.');

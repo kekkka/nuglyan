@@ -307,3 +307,12 @@ body.nug-app #editor{max-width:800px}
 /* Keep both hero actions together, as in the approved prototype. */
 body.nug-app .catalog-watch-info .hero-actions{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0}
 body.nug-app .catalog-watch-info .hero-actions a{margin:0}
+
+/* Fix legacy sidebar and carousel rules where they conflict with the approved 1A shell. */
+body.nug-app .nug-hero-wrap>.catalog-watch-switch{grid-column:1;grid-row:auto;width:100%;margin:0;display:flex}
+body.nug-app .nug-hero-wrap>.catalog-watch-switch button{position:static;transform:none}
+body.nug-app .nug-rail-card.cinema-card{display:flex}
+body.nug-app .home-grid .poster .cap{max-height:none}
+body.nug-app .watch-card .thumb{aspect-ratio:auto}
+body.nug-app .pickbar select{max-width:100%}
+@media(max-width:767px){body.nug-app .catalog-controls{width:100%}body.nug-app .catalog-watch-main{width:100%}body.nug-app .catalog-watch-info .hero-actions{gap:4px}body.nug-app .catalog-watch-info .hero-actions a{padding:7px 10px}}
