@@ -27,3 +27,47 @@ body.nug-app dialog{width:min(calc(100% - 32px),560px);max-width:560px;max-heigh
 @media(max-width:767px){:root{--rail:0px;--gutter:16px}html{scroll-padding-top:132px}body.nug-app header,body.nug-app.watch-mode header{width:100%;margin:0;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) var(--gutter) 8px}body.nug-app main,body.nug-app.watch-mode main{width:100%;margin:0;padding:16px var(--gutter) calc(96px + env(safe-area-inset-bottom,0px))}body.nug-app .brand,body.nug-app.watch-mode .brand{position:static;width:auto;font-size:25px;flex:1}body.nug-app #catalogSearch{order:3;flex-basis:100%;max-width:none;width:100%}body.nug-app header nav,body.nug-app.watch-mode header nav{position:fixed;inset:auto 0 0;width:100%;min-height:0;display:flex;flex-direction:row;align-items:stretch;justify-content:space-around;gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--border);background:#14171df7;z-index:20}body.nug-app nav a{flex:1;flex-direction:column;justify-content:center;min-width:0;gap:3px;font-size:10px;min-height:48px;padding:4px 2px;text-align:center;line-height:1.15}body.nug-app nav svg{width:20px;height:20px}body.nug-app h1,body.nug-app.watch-mode h1{font-size:30px}body.nug-app h2,body.nug-app.watch-mode h2{font-size:24px}body.nug-app button,body.nug-app.watch-mode button{min-height:48px}body.nug-app .panel{padding:16px}body.nug-app .catalog-watch.hero{height:440px;padding:18px;gap:12px;border-radius:20px}body.nug-app .catalog-watch-main{grid-template-columns:1fr;grid-template-rows:126px minmax(0,1fr);gap:10px;align-items:start}body.nug-app .catalog-watch-art{grid-row:1;height:126px;justify-content:flex-start}body.nug-app .catalog-watch-art .catalog-watch-cover{height:126px;max-width:100%}body.nug-app .catalog-watch-info{grid-row:2;gap:5px;height:100%}body.nug-app .catalog-watch-info h1{font-size:32px}body.nug-app .catalog-watch-synopsis{font-size:13px;max-height:4.5em}body.nug-app .catalog-watch-meta,body.nug-app .catalog-watch-progress{font-size:12px}body.nug-app .catalog-watch-copy{font-size:12px}body.nug-app .catalog-watch-switch button{width:48px;height:48px}body.nug-app .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}body.nug-app .nug-rail{grid-auto-columns:minmax(142px,44%);gap:10px}body.nug-app .nug-rail-art{aspect-ratio:2/3}body.nug-app .nug-section-head h2{font-size:20px}body.nug-app .nug-section-head a{font-size:12px}body.nug-app .cap strong{font-size:14px}body.nug-app .cap small{font-size:10px}body.nug-app .nug-detail-grid,body.nug-app.watch-mode .wf-grid,body.nug-app.watch-mode .wf-bottom,body.nug-app.watch-mode .wf-threadgrid,body.nug-app.watch-mode .wf-archive-grid{grid-template-columns:1fr}body.nug-app .panel.detail{flex-direction:column;align-items:flex-start;gap:12px}body.nug-app .panel.detail .detailPoster{width:112px}body.nug-app .nug-detail-grid{display:flex;flex-direction:column;gap:0}body.nug-app .nug-detail-side{order:-1;width:100%}body.nug-app .nug-detail-main{width:100%}body.nug-app.watch-mode .wf-card .wf-cover{width:95px}body.nug-app .bar{align-items:flex-start}body.nug-app .catalog-controls{width:100%}body.nug-app .catalog-controls select{flex:1;min-width:0}body.nug-app #nugFilterDialog{position:fixed;inset:auto 0 0;width:100%;max-width:none;margin:0;border-radius:24px 24px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));max-height:85dvh}body.nug-app .wf-dialog-actions{flex-wrap:wrap}body.nug-app input,body.nug-app textarea,body.nug-app select{font-size:16px!important}}
 @media(max-width:360px){:root{--gutter:12px}body.nug-app .grid{gap:8px}body.nug-app .catalog-watch.hero{height:460px}body.nug-app .nug-section-head{align-items:flex-start}body.nug-app .cap{left:8px;right:8px;bottom:8px}}
 @media(prefers-reduced-motion:reduce){body.nug-app *,body.nug-app *::before,body.nug-app *::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}}
+
+/* QA: prevent WebKit flex shrink from collapsing the imported description.
+   Keep the banner's outer dimensions constant; long content can scroll. */
+body.nug-app .catalog-watch-main{grid-template-rows:minmax(0,1fr)}
+body.nug-app .catalog-watch-info{align-self:stretch;justify-content:center;height:100%;min-width:0;min-height:0;max-height:100%}
+body.nug-app .catalog-watch-info>*{flex-shrink:0}
+body.nug-app .catalog-watch-synopsis{flex:0 0 auto;min-height:1.5em;max-height:7.5em;width:100%;overflow:auto}
+body.nug-app .catalog-watch-art{min-height:0;max-height:100%}
+body.nug-app .catalog-watch-art .catalog-watch-cover{height:auto;width:min(100%,190px);max-height:100%;aspect-ratio:2/3}
+body.nug-app .catalog-watch-copy{flex-shrink:0}
+body.nug-app .catalog-watch.hero{height:clamp(390px,35vw,470px)}
+/* Handoff layout: desktop arrows flank the banner, mobile below. */
+@media(min-width:768px){
+ body.nug-app .nug-hero-wrap:has(.catalog-watch-switch){display:grid;grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:auto auto;gap:8px;align-items:center}
+ body.nug-app .nug-hero-wrap:has(.catalog-watch-switch)>.catalog-watch{grid-column:2;grid-row:1}
+ body.nug-app .nug-hero-wrap>.catalog-watch-switch{display:contents}
+ body.nug-app .catalog-watch-switch button:first-child{grid-column:1;grid-row:1}
+ body.nug-app .catalog-watch-switch button:last-child{grid-column:3;grid-row:1}
+ body.nug-app .catalog-watch-switch span{grid-column:2;grid-row:2;text-align:center;font-size:12px}
+}
+@media(max-width:767px){
+ body.nug-app .catalog-watch.hero{height:500px}
+ body.nug-app .catalog-watch-main{grid-template-rows:126px minmax(0,1fr)}
+ body.nug-app .catalog-watch-info{justify-content:flex-start;align-self:stretch}
+ body.nug-app .catalog-watch-art .catalog-watch-cover{height:126px;width:84px;max-height:126px}
+ body.nug-app .catalog-watch-synopsis{min-height:1.5em;max-height:4.5em}
+ body.nug-app .catalog-watch-link{min-height:48px}
+}
+@media(max-width:360px){body.nug-app .catalog-watch.hero{height:530px}}
+/* Poster information is a separate card surface, as in layouts.css. */
+body.nug-app .grid .poster{aspect-ratio:auto;height:100%;display:flex;flex-direction:column;background:var(--surface)}
+body.nug-app .grid .poster:after{display:none}
+body.nug-app .grid .poster img,body.nug-app .grid .poster>.fallback{width:100%;height:auto;aspect-ratio:2/3;object-fit:cover;flex:none}
+body.nug-app .grid .poster .cap{position:static;padding:12px;display:grid;gap:6px;min-width:0;align-content:start}
+body.nug-app .grid article>a{display:block;height:100%}
+body.nug-app .grid .cap small,body.nug-app .nug-external{color:var(--secondary)}
+body.nug-app .grid .poster .fallback{display:grid;place-items:center}
+@media(max-width:767px){body.nug-app .grid .poster .cap{padding:10px}}
+/* Explicit approved semantic states, including secondaries. */
+body.nug-app .stateTag.completed{color:#75DDB0}
+body.nug-app .stateTag.dropped{color:#FF929A}
+body.nug-app .wf-btn:hover,body.nug-app .watch-button:hover,body.nug-app #catalogSearch button:hover,body.nug-app .kp-load:hover{background:#3654A5;color:white;opacity:1}
+body.nug-app .wf-btn:active,body.nug-app .watch-button:active,body.nug-app #catalogSearch button:active,body.nug-app .kp-load:active{background:#233770}
+body.nug-app button:disabled{background:#303541!important;color:#9199A9!important;opacity:1}

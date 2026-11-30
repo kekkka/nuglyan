@@ -112,12 +112,14 @@ async function scenario(browserType,mobile,base){
   assert.equal(lookups,3,'preview and submit share one provider request per ID');
   await page.goto(base+'/#catalog');await wait(page,'.grid .poster');await page.getByRole('button',{name:'Фильтры',exact:true}).click();await wait(page,'#nugFilterDialog');await page.getByRole('button',{name:'Применить'}).click();await page.locator('#nugFilterDialog').waitFor({state:'detached'});await checkLayout(page);
   await page.goto(base+'/#');await wait(page,'.catalog-watch');
-  for(const width of [320,360,390,430,768,1024,1440]){await page.setViewportSize({width,height:900});await checkLayout(page);const before=await page.locator('.catalog-watch').boundingBox();const next=page.locator('.catalog-watch-switch button[aria-label="Следующий тред"]');if(await next.count()){assert.equal(await page.locator('.catalog-watch .catalog-watch-switch').count(),0);await next.click();const after=await page.locator('.catalog-watch').boundingBox();assert.equal(after.height,before.height);assert.equal(after.width,before.width);}}
+  await fs.mkdir('qa-screens',{recursive:true});
+  for(const width of [320,360,390,430,768,1024,1440]){await page.setViewportSize({width,height:900});await checkLayout(page);const before=await page.locator('.catalog-watch').boundingBox();const next=page.locator('.catalog-watch-switch button[aria-label="Следующий тред"]');if(await next.count()){assert.equal(await page.locator('.catalog-watch .catalog-watch-switch').count(),0);await next.click();const after=await page.locator('.catalog-watch').boundingBox();assert.equal(after.height,before.height);assert.equal(after.width,before.width);}const synopsis=page.locator('.catalog-watch-synopsis');if(await synopsis.count()){const bounds=await synopsis.boundingBox();assert.ok(bounds&&bounds.height>0,'synopsis must not collapse at '+width);}await page.screenshot({path:'qa-screens/'+browserType.name()+'-home-'+width+'.png'});}
   assert.equal(await page.locator('header nav a[aria-current=page]').count(),1);
   assert.ok(await page.evaluate(async()=>{await document.fonts.ready;return [...document.fonts].some(f=>f.family==='Montserrat'&&f.status==='loaded')}),'Montserrat loaded');
+  await page.goto(base+'/#feed');await wait(page,'.wf-hero');await page.setViewportSize({width:mobile?390:1440,height:900});await checkLayout(page);await page.screenshot({path:'qa-screens/'+browserType.name()+'-feed.png'});
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
 
-  console.log('PASS '+browserType.name()+' '+(mobile?'mobile':'desktop')+': catalog, access, login, two threads, drafts, retry, posts, progress, pause/resume, archive, cross-context public read, search/reset, layout.');
+  console.log('PASS '+browserType.name()+' '+(mobile?'mobile':'desktop')+': catalog, access, login, two threads, drafts, retry, posts, progress, pause/resume, archive, cross-context public read, search/reset, exact-link import, responsive layout, banner dimensions, font, filters.');
   await other.ctx.close();await ctx.close();
  }finally{await browser.close();}
 }

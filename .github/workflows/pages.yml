@@ -46,6 +46,14 @@ jobs:
           npx playwright install --with-deps chromium webkit
       - name: Browser UAT (isolated API fixtures)
         run: node tests/browser-uat.cjs
+      - name: Upload visual QA screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: handoff-v2-browser-screens
+          path: qa-screens/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Validate static site
         run: |
           test -s frontend/index.html
