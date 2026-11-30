@@ -1,0 +1,2 @@
+# Design System Handoff v2.0
+Baseline main a867d74c9b0f3932908ef522d54dcc9e07cbf34c. Existing APIs, data and auth retained. No migrations. No demo assets. Montserrat self-hosted via pinned Fontsource build dependency, because source font files absent in handoff. New #catalog route is a view of existing catalog. Preserve existing watch feed, not mock concept features. Real-device and authenticated live integration acceptance still required; no production merge until acceptance.
