@@ -71,3 +71,30 @@ body.nug-app .stateTag.dropped{color:#FF929A}
 body.nug-app .wf-btn:hover,body.nug-app .watch-button:hover,body.nug-app #catalogSearch button:hover,body.nug-app .kp-load:hover{background:#3654A5;color:white;opacity:1}
 body.nug-app .wf-btn:active,body.nug-app .watch-button:active,body.nug-app #catalogSearch button:active,body.nug-app .kp-load:active{background:#233770}
 body.nug-app button:disabled{background:#303541!important;color:#9199A9!important;opacity:1}
+
+/* Handoff v2 acceptance: precise type, component states and touch sizes. */
+:root{--border-strong:#687184;--success:#75DDB0;--error:#FF929A;--warning:#FFD28B;--blue-hover:#3654A5;--blue-pressed:#233770;--disabled-bg:#303541;--disabled-text:#9199A9;--focus:#EECDF2;--motion-fast:120ms;--motion-normal:180ms;--motion-slow:240ms;--motion-ease:cubic-bezier(.2,.8,.2,1)}
+body.nug-app h1,body.nug-app h2,body.nug-app h3,body.nug-app.watch-mode h1,body.nug-app.watch-mode h2,body.nug-app.watch-mode h3,body.nug-app .catalog-watch-info h1{letter-spacing:0}
+body.nug-app label{font-weight:600;line-height:20px}
+body.nug-app button,body.nug-app select{transition:background var(--motion-normal) var(--motion-ease),border-color var(--motion-normal) var(--motion-ease)}
+body.nug-app input:not([type=checkbox]),body.nug-app textarea,body.nug-app select{min-height:44px}
+body.nug-app button:disabled,body.nug-app input:disabled,body.nug-app select:disabled,body.nug-app textarea:disabled{background:var(--disabled-bg)!important;color:var(--disabled-text)!important}
+body.nug-app :focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+body.nug-app.watch-mode .wf-ellipsis{min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:12px}
+body.nug-app .wf-btn,body.nug-app .catalog-watch-link,body.nug-app .watch-button{display:inline-flex;align-items:center}
+body.nug-app .catalog-watch.hero{border-color:var(--border-strong)}
+body.nug-app #wf-error:not(:empty),body.nug-app .create-status:not(:empty){overflow-wrap:anywhere}
+body.nug-app #wf-error:not(:empty){color:var(--error)}
+body.nug-app .wf-bar{border-radius:999px}
+body.nug-app .grid article>a{height:auto}
+body.nug-app .grid article{display:flex;flex-direction:column}
+body.nug-app .grid article>a{flex:1}
+body.nug-app .catalog-watch-empty{justify-content:center}
+@media(max-width:767px){
+ body.nug-app input:not([type=checkbox]),body.nug-app select,body.nug-app #catalogSearch button,body.nug-app #catalogSearch input,body.nug-app.watch-mode .wf-ellipsis{min-height:48px}
+ body.nug-app.watch-mode .wf-ellipsis{min-width:48px}
+ body.nug-app .wf-btn,body.nug-app .watch-button,body.nug-app .kp-load{min-height:48px}
+ body.nug-app nav a{min-height:48px}
+ body.nug-app .grid .poster .cap{min-height:92px}
+}
+@media(prefers-reduced-motion:reduce){body.nug-app *,body.nug-app *::before,body.nug-app *::after{transition-duration:.01ms!important;animation-duration:.01ms!important;scroll-behavior:auto!important}}

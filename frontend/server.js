@@ -449,7 +449,7 @@ function catalogShift(delta){const active=catalogWatchingThreads();if(!active.le
 function wfName(x){return x?.name||'Без названия'}
 function wfProgress(t){let n=t.currentEpisode||0;return recordById(t.titleId)?.kind==='Фильм'?'Фильм · '+statusLabel(t.status):(n?'Сезон '+(t.season||1)+' · '+n+' серия'+(t.totalEpisodes?' из '+t.totalEpisodes:''):'До просмотра')}
 function wfShort(t){return recordById(t.titleId)?.kind==='Фильм'?'Фильм':(t.currentEpisode||0)+' серия'+(t.totalEpisodes?' из '+t.totalEpisodes:'')}
-function wfBar(t){return '<div class="wf-bar"><i style="width:'+Math.min(100,t.totalEpisodes?100*t.currentEpisode/t.totalEpisodes:0)+'%"></i></div>'}
+function wfBar(t){if(!t.totalEpisodes)return '';const value=Math.max(0,Math.min(t.totalEpisodes,t.currentEpisode||0));return '<div class="wf-bar" role="progressbar" aria-label="Прогресс просмотра" aria-valuemin="0" aria-valuemax="'+t.totalEpisodes+'" aria-valuenow="'+value+'"><i style="width:'+100*value/t.totalEpisodes+'%"></i></div>'}
 function wfState(t){return '<span class="tag stateTag '+esc(t.status)+'">'+({watching:'▶ ',paused:'Ⅱ ',completed:'✓ ',dropped:'⊘ '})[t.status]+esc(statusLabel(t.status))+'</span>'}
 function wfCard(t){const x=recordById(t.titleId);return '<article class="panel wf-card">'+wfCover(x)+'<div class="wf-card-main">'+wfState(t)+'<h3>'+esc(wfName(x))+'</h3><p>'+esc(wfShort(t))+'</p>'+wfBar(t)+'<p>'+esc(wfDesc(x))+'</p><a class="wf-btn" href="#'+(t.archived?'title/'+t.titleId:'thread/'+t.id)+'">'+(t.archived?'В карточку':'Открыть тред')+'　→</a></div></article>'}
 function wfFeedPost(t,p){let x=recordById(t.titleId);return '<article class="panel wf-feedpost">'+wfCover(x)+'<div class="wf-post-body"><div class="wf-post-head"><a href="#thread/'+esc(t.id)+'"><b>'+esc(wfName(x))+'</b></a><span class="tag">'+esc(p.episode?p.episode+' серия':'Заметка')+'</span><small class="muted">·　'+esc(rel(p.createdAt))+'</small></div><p>'+esc(p.text)+'</p></div>'+(isAuth()?'<button class="wf-ellipsis" aria-label="Редактировать пост" onclick="wfEditPost(\''+esc(t.id)+'\',\''+esc(p.id)+'\')">···</button>':'')+'</article>'}
@@ -530,13 +530,16 @@ async function wfPersist(t,previous){
  if(rows?.length!==1)throw Error('Тред изменился на другом устройстве. Скопируй текст и обнови страницу.');
  wfRemember(payload,rows[0].revision);
 }
-function wfClose(){document.getElementById('wfDialog')?.remove();}
+let wfDialogOrigin=null;
+function wfClose(){const d=document.getElementById('wfDialog');if(!d)return;d.close();d.remove();const origin=wfDialogOrigin;wfDialogOrigin=null;if(origin?.isConnected)origin.focus();}
+function wfCancel(){const d=document.getElementById('wfDialog');if(!d||wfSaving)return;if(d.dataset.dirty==='true'&&!d.classList.contains('account-dialog')&&!confirm('Закрыть окно без сохранения введённых данных?'))return;wfClose();}
 function wfDialog(title,body,handler,label='Сохранить'){
- wfClose();const d=document.createElement('dialog');d.id='wfDialog';d.setAttribute('aria-label',title);
+ wfClose();wfDialogOrigin=document.activeElement;const d=document.createElement('dialog');d.id='wfDialog';d.setAttribute('aria-label',title);
  if(['Личный кабинет','Вход в личный кабинет'].includes(title))d.classList.add('account-dialog');
- d.innerHTML='<h2>'+esc(title)+'</h2><form class="wf-form">'+body+'<div class="wf-dialog-actions"><button type="button" onclick="wfClose()">Отмена</button><button type="submit" class="primary">'+esc(label)+'</button></div><p class="muted" role="status" id="wf-error"></p></form>';
+ d.innerHTML='<h2>'+esc(title)+'</h2><form class="wf-form">'+body+'<div class="wf-dialog-actions"><button type="button" onclick="wfCancel()">Отмена</button><button type="submit" class="primary">'+esc(label)+'</button></div><p class="muted" role="status" id="wf-error"></p></form>';
  document.body.appendChild(d);const form=d.querySelector('form');
- d.addEventListener('cancel',e=>{if(wfSaving)e.preventDefault();else wfClose();});
+ form.addEventListener('input',()=>{d.dataset.dirty='true';});
+ d.addEventListener('cancel',e=>{e.preventDefault();wfCancel();});
  form.onsubmit=async e=>{e.preventDefault();if(wfSaving)return;const data=new FormData(form);const controls=[...form.querySelectorAll('button,input,textarea,select')];wfSaving=true;controls.forEach(b=>b.disabled=true);
   try{await handler(data);wfClose();render();}
   catch(err){d.querySelector('#wf-error').textContent=err.message||'Не удалось сохранить. Повтори попытку.';}
@@ -725,7 +728,7 @@ document.addEventListener('click',e=>{const a=e.target.closest?.('a[href^="#titl
 function nugDecorate(route,id){
  const active=route==='feed'||route==='thread'?'#feed':['library','new','edit'].includes(route)?'#library':route==='catalog'||route==='title'?'#catalog':'#';
  document.querySelectorAll('header nav a').forEach(el=>{if(el.getAttribute('href')===active&&!el.hidden)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
- app.querySelectorAll('.filters button,.wf-filter button:not(.wf-switch)').forEach(el=>el.setAttribute('aria-pressed',String(el.classList.contains('active'))));
+ app.querySelectorAll('.filters button,.wf-filter button:not(.wf-switch)').forEach(el=>{if(el.textContent.trim()==='Сбросить поиск')return;el.setAttribute('aria-pressed',String(el.classList.contains('active')));});
  const detail=app.querySelector('.panel.detail');if(detail&&route==='title'){
   const x=publicRows.find(r=>r.id===id);if(x)detail.insertAdjacentHTML('afterbegin',kpBackdrop(x));
   const scores=app.querySelector('.scoreboard'),panels=[...app.children].filter(el=>el!==detail&&el.classList.contains('panel'));
