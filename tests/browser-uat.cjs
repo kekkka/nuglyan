@@ -150,7 +150,24 @@ async function scenario(browserType,mobile,base){
   await page.keyboard.press('Escape');await page.locator('#wfDialog').waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('onclick')),'wfNew()');
 
-  await page.goto(base+'/#catalog');await wait(page,'.grid .poster');await page.getByRole('button',{name:'Фильтры',exact:true}).click();await wait(page,'#nugFilterDialog');await page.locator('#nugFilterDialog select[name=genre]').selectOption({label:'Драма, Детектив'});await page.getByRole('button',{name:'Применить'}).click();await page.locator('#nugFilterDialog').waitFor({state:'detached'});assert.equal(await page.locator('.grid .poster').count(),1);await page.getByLabel('Сортировка').selectOption('name');assert.equal(await page.locator('.grid .poster').count(),1);await page.getByRole('button',{name:'Фильтры',exact:true}).click();await page.getByRole('button',{name:'Сбросить',exact:true}).click();await page.getByRole('button',{name:'Применить'}).click();assert.equal(await page.locator('.grid .poster').count(),3);assert.equal(await page.getByLabel('Сортировка').inputValue(),'name');await checkLayout(page);
+  // Both the repaired film (555) and imported series (333) share the fixture genre.
+  await page.goto(base+'/#catalog');await wait(page,'.grid .poster');
+  await page.getByRole('button',{name:'Фильтры',exact:true}).click();await wait(page,'#nugFilterDialog');
+  await page.locator('#nugFilterDialog select[name=genre]').selectOption({label:'Драма, Детектив'});
+  await page.getByRole('button',{name:'Применить'}).click();await page.locator('#nugFilterDialog').waitFor({state:'detached'});
+  const expectedTitles=['Тестовый фильм','Импортированный сериал'];
+  const titles=()=>page.locator('.grid .cap strong').allTextContents();
+  assert.deepEqual((await titles()).sort(),[...expectedTitles].sort(),'genre filter includes both matching titles and excludes nonmatching title');
+  await page.getByLabel('Сортировка').selectOption('name');
+  assert.deepEqual(await titles(),[...expectedTitles].sort((a,b)=>a.localeCompare(b,'ru')),'sorting preserves the active genre filter');
+  await page.getByRole('button',{name:'Сериалы',exact:true}).click();
+  assert.deepEqual(await titles(),['Импортированный сериал'],'format and genre filters intersect');
+  await page.getByRole('button',{name:'Все',exact:true}).click();
+  await page.getByRole('button',{name:'Фильтры',exact:true}).click();
+  await page.getByRole('button',{name:'Сбросить',exact:true}).click();
+  await page.getByRole('button',{name:'Применить'}).click();
+  assert.equal(await page.locator('.grid .poster').count(),3);
+  assert.equal(await page.getByLabel('Сортировка').inputValue(),'name');await checkLayout(page);
   await page.goto(base+'/#');await wait(page,'.catalog-watch');
   await fs.mkdir('qa-screens',{recursive:true});
   for(const width of [320,360,390,430,768,1024,1440]){await page.setViewportSize({width,height:900});await checkLayout(page);const navBox=await page.locator('header nav').boundingBox();assert.ok(navBox&&navBox.height>0);if(width<768){assert.ok(await page.locator('.avatar').evaluate(el=>el.getBoundingClientRect().height>=48));assert.ok(await page.locator('#catalogSearch button').evaluate(el=>el.getBoundingClientRect().height>=48));}assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replaceAll('"','').trim()),'Montserrat');const before=await page.locator('.catalog-watch').boundingBox();const next=page.locator('.catalog-watch-switch button[aria-label="Следующий тред"]');if(await next.count()){assert.equal(await page.locator('.catalog-watch .catalog-watch-switch').count(),0);await next.click();const after=await page.locator('.catalog-watch').boundingBox();assert.equal(after.height,before.height);assert.equal(after.width,before.width);}const synopsis=page.locator('.catalog-watch-synopsis');if(await synopsis.count()){const bounds=await synopsis.boundingBox();assert.ok(bounds&&bounds.height>0,'synopsis must not collapse at '+width);}await page.screenshot({path:'qa-screens/'+browserType.name()+'-home-'+width+'.png'});}
