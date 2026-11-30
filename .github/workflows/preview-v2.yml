@@ -1,0 +1,56 @@
+name: Publish temporary Handoff v2 preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/preview-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: nuglyan-pages
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 0ab55f21d18022cf7c6fba11f8be6fa3f9bd5484
+          path: preview-source
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Prepare unchanged production root
+        run: |
+          mkdir -p _site/preview-v2
+          cp frontend/index.html frontend/style.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png _site/
+          for file in index.html style.css draft-queue.js session-store.js app.js server.js favicon-nuglyan.png; do
+            cmp "frontend/$file" "_site/$file"
+          done
+      - name: Build pinned preview with local fonts
+        working-directory: preview-source
+        run: |
+          npm install --no-save --no-package-lock @fontsource/montserrat@5.3.0
+          mkdir -p ../_site/preview-v2/fonts
+          cp frontend/index.html frontend/style.css frontend/redesign.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png ../_site/preview-v2/
+          cp node_modules/@fontsource/montserrat/{400,500,600,700}.css ../_site/preview-v2/fonts/
+          cp -r node_modules/@fontsource/montserrat/files ../_site/preview-v2/fonts/
+          cp node_modules/@fontsource/montserrat/LICENSE ../_site/preview-v2/fonts/
+          test -s ../_site/preview-v2/redesign.css
+          test -s ../_site/preview-v2/fonts/700.css
+          node --check ../_site/preview-v2/app.js
+          node --check ../_site/preview-v2/server.js
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deployment
