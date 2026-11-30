@@ -414,7 +414,7 @@ const originalSearchCard=card, originalCatalog=catalog;
 card=function(x){
   if(!q||!searchResult.hits.has(x.id))return originalSearchCard(x);
   const hit=searchResult.hits.get(x.id);
-  return '<article>'+link('title/'+x.id,'<div class="poster">'+img(x)+'<div class="cap"><small>'+esc([x.year,x.genre].filter(Boolean).join(' · '))+'</small><strong>'+esc(x.name)+'</strong>'+nugRatings(x)+'</div></div>')+'<p class="reason">'+hit.reasons.map(esc).join(' · ')+(x.atmos?' · '+esc(x.atmos):'')+'</p></article>';
+  return '<article>'+link('title/'+x.id,'<div class="poster">'+img(x)+(x.recommended?'<span class="recommended-tag">★ Вероничка советует!</span>':'')+'<div class="cap"><strong>'+esc(x.name)+'</strong><small>'+esc([x.genre,x.year].filter(Boolean).join(' · '))+'</small>'+nugRatings(x)+'</div></div>')+'<p class="reason">'+hit.reasons.map(esc).join(' · ')+(x.atmos?' · '+esc(x.atmos):'')+'</p></article>';
 };
 catalog=function(){
   if(q&&searchResult.key!==searchKey())runCatalogSearch(searchKey());
@@ -424,7 +424,7 @@ catalog=function(){
   if(bar)bar.insertAdjacentHTML('beforebegin','<div class="row filters" aria-label="Режим поиска">'+btn('Подбор по настроению',"setSearchMode('recommend')",searchMode==='recommend'?'active':'')+btn('Поиск по каталогу',"setSearchMode('title')",searchMode==='title'?'active':'')+'</div>');
   
   const input=app.querySelector('input[name=query]');if(input)input.maxLength=200;
-  if(!q&&location.hash!=='#catalog')nugHomeSections(bar);
+  if(!q&&location.hash!=='#catalog')nugHomeSections(bar);else nugCatalogLayout(bar);
   if(!q)return;
   const h=bar?.querySelector('h2');if(h&&searchMode==='recommend')h.firstChild.textContent='Подборка для тебя ';
   const empty=app.querySelector('.grid')?.nextElementSibling;
@@ -442,7 +442,7 @@ function catalogWatchingBanner(){
  const t=active.find(x=>x.id===catalogFeaturedId)||active[0];catalogFeaturedId=t.id;const x=recordById(t.titleId),index=active.indexOf(t);
  const cover='<div class="catalog-watch-cover detailPoster">'+img(x)+'</div>';
  const controls=active.length>1?'<div class="catalog-watch-switch"><button type="button" aria-label="Предыдущий тред" onclick="catalogShift(-1)">‹</button><span aria-live="polite">'+(index+1)+' / '+active.length+'</span><button type="button" aria-label="Следующий тред" onclick="catalogShift(1)">›</button></div>':'';
- return '<div class="nug-hero-wrap"><section class="hero catalog-watch" aria-label="Вероничка смотрит сейчас">'+kpBackdrop(x)+'<div class="catalog-watch-main"><div class="catalog-watch-info"><span class="eyebrow"><i class="watch-live-dot"></i> вероничка смотрит сейчас</span><h1>'+esc(x.name)+'</h1><p class="catalog-watch-meta">'+esc([x.kind,x.year,x.genre].filter(Boolean).join(' · '))+'</p><p class="catalog-watch-progress">'+esc(wfProgress(t))+'</p>'+(x.desc?'<p class="catalog-watch-synopsis">'+esc(x.desc)+'</p>':'')+'<a class="catalog-watch-link" href="#thread/'+esc(t.id)+'">Читать впечатления <span aria-hidden="true">↗</span></a></div><div class="catalog-watch-art">'+cover+'</div></div>'+'<p class="catalog-watch-copy">Вероничка смотрит сейчас. Скоро поделится рецензией, а пока загляни в рекомендации — или смотри вместе!</p></section>'+controls+'</div>';
+ return '<div class="nug-hero-wrap"><section class="hero catalog-watch" aria-label="Вероничка смотрит сейчас">'+kpBackdrop(x)+'<div class="catalog-watch-main"><div class="catalog-watch-info"><span class="eyebrow badge pink">Смотрю сейчас</span><h1>'+esc(x.name)+'</h1><p class="catalog-watch-meta">'+esc([x.kind,x.year,x.genre].filter(Boolean).join(' · '))+'</p><p class="catalog-watch-progress">'+esc(wfProgress(t))+'</p>'+(x.desc?'<p class="catalog-watch-synopsis">'+esc(x.desc)+'</p>':'')+'<div class="hero-actions"><a class="catalog-watch-link" href="#thread/'+esc(t.id)+'">Читать впечатления <span aria-hidden="true">↗</span></a><a class="nug-hero-more" href="#title/'+esc(x.id)+'">Подробнее</a></div></div><div class="catalog-watch-art">'+cover+'</div></div>'+'<p class="catalog-watch-copy">Вероничка смотрит сейчас. Скоро поделится рецензией, а пока загляни в рекомендации — или смотри вместе!</p></section>'+controls+'</div>';
 }
 function catalogShift(delta){const active=catalogWatchingThreads();if(!active.length)return;const index=Math.max(0,active.findIndex(x=>x.id===catalogFeaturedId));catalogFeaturedId=active[(index+delta+active.length)%active.length].id;const el=document.querySelector('.nug-hero-wrap');if(el){const focus=document.activeElement?.getAttribute('aria-label');el.outerHTML=catalogWatchingBanner();if(focus)document.querySelector('.catalog-watch-switch button[aria-label="'+focus+'"]')?.focus();}}
 
@@ -710,11 +710,26 @@ function kpBackdrop(x){const url=kpArtwork(x);return url?'<div class="kp-backdro
 
 
 /* Handoff v2: presentation only, existing persistence and API unchanged. */
+
+function nugOpenSearch(recommend=false){if(recommend){searchMode='recommend';if(!isCatalogRoute())go('');}document.querySelector('header').classList.add('search-open');document.querySelector('#catalogSearch input').focus();}
+function nugQuick(type,value){q='';document.querySelector('#catalogSearch input').value='';if(type==='kind'){kind=value;genre='';}else{genre=value;kind='';}if(location.hash!=='#catalog')go('catalog');else render();}
+function nugQuickGenre(value){const g=nugGenreOptions().find(g=>g.toLowerCase()===value.toLowerCase())||nugGenreOptions().find(g=>g.toLowerCase().includes(value.toLowerCase()));if(g)nugQuick('genre',g);else search(value);}
+function nugSectionHead(title,sub,href,person=false){return '<div class="nug-section-head section-head"><div class="'+(person?'heading-person':'')+'">'+(person?'<span class="nug-person" aria-hidden="true">В</span>':'')+'<div><h2>'+esc(title)+'</h2>'+(sub?'<p class="subtitle">'+esc(sub)+'</p>':'')+'</div></div><a href="'+href+'">Все →</a></div>';}
+function nugRail(content,id,watch=false){return '<div class="rail-wrap"><div id="'+id+'" class="nug-rail rail '+(watch?'watch-rail':'')+'">'+content+'</div><button class="rail-next icon-btn" aria-label="Следующие карточки" onclick="document.getElementById(\''+id+'\').scrollBy({left:document.getElementById(\''+id+'\').clientWidth*.8,behavior:\'smooth\'})">›</button></div>';}
+function nugCinema(x){return '<a class="nug-rail-card cinema-card" href="#title/'+esc(x.id)+'"><div class="nug-rail-art">'+img(x)+'</div>'+(x.score!=null?'<span class="score-chip">★ '+esc(x.score)+'</span>':'')+'<div class="card-copy"><strong>'+esc(x.name)+'</strong><p class="meta">'+esc([x.genre,x.year].filter(Boolean).join(' · '))+'</p></div><span class="play-circle" aria-hidden="true">›</span></a>';}
+function nugWatchCard(t){const x=recordById(t.titleId);return '<a class="watch-card" href="#thread/'+esc(t.id)+'"><div class="thumb">'+img(x)+'</div><div class="watch-copy"><strong>'+esc(x.name)+'</strong><span class="meta">'+esc(wfProgress(t))+'</span>'+wfBar(t)+'</div></a>';}
+function nugGenreOptions(){return [...new Set(publicRows.map(x=>x.genre))].filter(Boolean);}
 function nugHomeSections(bar){
- if(!bar)return;const recommended=publicRows.filter(x=>x.recommended===true);
- if(recommended.length){const cards=recommended.map(x=>'<a class="nug-rail-card" href="#title/'+esc(x.id)+'"><div class="nug-rail-art">'+img(x)+'</div><div><strong>'+esc(x.name)+'</strong><p class="muted">'+esc([x.year,x.genre].filter(Boolean).join(' · '))+'</p>'+nugRatings(x)+'</div></a>').join('');
- bar.insertAdjacentHTML('beforebegin','<section class="nug-recommend"><div class="nug-section-head"><div><h2>Вероничка советует!</h2><p class="muted">Из авторской коллекции</p></div><a href="#catalog">Весь каталог →</a></div><div class="nug-rail">'+cards+'</div></section>');}
+ if(!bar)return;const recommended=publicRows.filter(x=>x.recommended===true),active=catalogWatchingThreads();
+ const hero=app.querySelector('.nug-hero-wrap,.catalog-watch-empty');
+ if(hero&&active.length)hero.insertAdjacentHTML('afterend','<div class="mobile-note"><strong>Вероничка смотрит сейчас</strong><p>Скоро поделится рецензией, а пока загляни в рекомендации — или смотри вместе!</p></div>');
+ const intro=app.querySelector('[aria-label="Режим поиска"]')||bar;
+ intro.insertAdjacentHTML('beforebegin','<section class="home-section nug-recommend">'+nugSectionHead('Вероничка советует!','Персональные рекомендации из медиатеки','#catalog',true)+(recommended.length?nugRail(recommended.map(nugCinema).join(''),'recommended'):'<p class="muted">Авторские рекомендации появятся после отметки в медиатеке.</p>')+'</section><section class="pickbar"><b>Подобрать<br>для просмотра</b><div class="segmented"><button type="button" onclick="nugQuick(\'kind\',\'Сериал\')">Сериалы</button><button type="button" onclick="nugQuick(\'kind\',\'Фильм\')">Фильмы</button></div><select aria-label="Жанр для подбора" class="field" onchange="nugQuick(\'genre\',this.value)"><option value="">Все жанры</option>'+nugGenreOptions().map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('')+'</select><button type="button" onclick="nugFilters()">Фильтры</button></section><section class="home-section nug-watching">'+nugSectionHead('Вероничка смотрит сейчас','Следите за впечатлениями во время просмотра','#feed')+(active.length?nugRail(active.map(nugWatchCard).join(''),'watching',true):'<p class="muted">Нет активных просмотров</p>')+'</section>');
+ bar.classList.add('home-collection');bar.querySelector('h2').firstChild.textContent='Вся медиатека ';
+ app.querySelector('.grid')?.classList.add('home-grid');nugArrangeToolbar(bar);
 }
+function nugArrangeToolbar(bar){if(!bar)return;const types=app.querySelector('.row.filters:not([aria-label])');if(types){types.classList.add('segmented','format-segment');bar.querySelector('.catalog-controls')?.before(types);}const modes=app.querySelector('[aria-label="Режим поиска"]');if(modes)modes.classList.add('search-modes');}
+function nugCatalogLayout(bar){if(!bar)return;nugArrangeToolbar(bar);const intro=app.querySelector('.catalog-head');if(intro){const cover=publicRows.find(x=>kpArtwork(x));if(cover)intro.insertAdjacentHTML('afterbegin',kpBackdrop(cover));intro.querySelector('h1').textContent=q?'Результаты поиска':kind==='Сериал'?'Каталог сериалов':kind==='Фильм'?'Каталог фильмов':'Каталог';}const row=document.createElement('div');row.className='genre-row';row.setAttribute('aria-label','Жанры');for(const g of ['',...nugGenreOptions()]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=g||'Все жанры';b.setAttribute('aria-pressed',String(genre===g));b.onclick=()=>{genre=g;render();};row.append(b);}bar.before(row);}
 function nugFilters(){
  if(document.getElementById('nugFilterDialog'))return;const d=document.createElement('dialog');d.id='nugFilterDialog';d.setAttribute('aria-labelledby','nugFilterHeading');
  const options=[...new Set(db.map(x=>x.genre))].filter(Boolean);
@@ -761,7 +776,7 @@ render=function(){
 };
 const baseSearchWatch=search;
 search=function(value){if(!isCatalogRoute())history.replaceState(null,'',location.pathname+location.search);const input=document.querySelector('#catalogSearch input[name=query]');input.value=String(value||'').trim().slice(0,200);baseSearchWatch(value);};
-document.getElementById('catalogSearch').addEventListener('submit',e=>{e.preventDefault();search(e.currentTarget.elements.query.value);requestAnimationFrame(()=>document.querySelector('.bar')?.scrollIntoView({block:'start',behavior:'smooth'}));});
+document.getElementById('catalogSearch').addEventListener('submit',e=>{e.preventDefault();search(e.currentTarget.elements.query.value);document.querySelector('header').classList.remove('search-open');requestAnimationFrame(()=>document.querySelector('.bar')?.scrollIntoView({block:'start',behavior:'smooth'}));});
 window.addEventListener('beforeunload',e=>{if(wfSaving||wfDrafts.size){e.preventDefault();e.returnValue='';}});
 
 window.addEventListener('beforeunload',e=>{if(unsaved()||busy){e.preventDefault();e.returnValue='';}});
