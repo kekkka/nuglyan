@@ -1,0 +1,19 @@
+{
+  "name": "нуглянь",
+  "short_name": "нуглянь",
+  "lang": "ru",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14171D",
+  "theme_color": "#14171D",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

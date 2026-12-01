@@ -60,6 +60,9 @@ jobs:
           test -s frontend/style.css
           test -s frontend/redesign.css
           test -s frontend/fonts/700.css
+          test -s frontend/apple-touch-icon.png
+          test -s frontend/manifest.webmanifest
+          node -e "const m=JSON.parse(require('fs').readFileSync('frontend/manifest.webmanifest'));if(m.display!=='standalone')process.exit(1)"
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: validate
@@ -82,7 +85,7 @@ jobs:
       - name: Prepare site
         run: |
           mkdir -p _site
-          cp frontend/index.html frontend/style.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png frontend/redesign.css _site/
+          cp frontend/index.html frontend/style.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png frontend/apple-touch-icon.png frontend/manifest.webmanifest frontend/redesign.css _site/
           cp -r frontend/fonts _site/
       - uses: actions/upload-pages-artifact@v4
         with:
