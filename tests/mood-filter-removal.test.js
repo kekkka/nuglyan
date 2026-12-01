@@ -1,0 +1,5 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const {recommend}=require('../frontend/mood-engine.js');
+test('no standalone mysticism checkbox or hidden form dependency',()=>{for(const path of ['frontend/app.js','frontend/server.js']){const source=fs.readFileSync(path,'utf8');assert.doesNotMatch(source,/name="noMystic"|nugMood\.noMystic|form\.elements\.noMystic/);}});
+test('ordinary mood requests do not require noMystic confirmation',async()=>{const r=await recommend('уютное',[{entry_id:'a',card:{type:'series',synopsis:'Тёплая семейная комедия'}}]);assert.equal(r.hits[0].entry_id,'a');});
+test('explicit exclusion still requires positive evidence',async()=>{const r=await recommend('уютное, без мистики',[{entry_id:'a',card:{type:'series',synopsis:'Тёплая семейная комедия'}},{entry_id:'b',card:{type:'series',synopsis:'Тёплая семейная комедия',characteristics:{noMystic:true}}}]);assert.deepEqual(r.hits.map(h=>h.entry_id),['b']);});
