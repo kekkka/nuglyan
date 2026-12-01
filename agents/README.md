@@ -1,0 +1,9 @@
+# Agent orchestration V1 — isolated experiment
+
+No autonomous agents are deployed yet. This is a runnable, dependency-free orchestration core: deterministic role routing, sequential handoffs, bounded model calls via injected adapter, fail-closed output and a release gate. Role descriptions are not installed third-party skills; named skills are methodology references. The runtime cannot deploy or change data. The owner must approve release separately and CI/real-device evidence must exist.
+
+Run: `node agents/plan.cjs "ИИ-подбор по настроению в каталоге сайта"` and `node --test tests/agent-orchestration.test.js`. Programmatic model runner: `runPlan(makePlan(task), invoke)`; invoke is an externally supplied, read-only model adapter. No API credentials, model execution or background service enabled by default. AI output is a proposal, not proof.
+
+Cinema proof of concept: `recommend(query, publicRows, {embed})` accepts only public publication rows. Uses mood synonyms and grounded reasons, strictly requires author-confirmed noMystic when requested, asks for clarification on unsupported negations, and falls back when embeddings fail. Semantic threshold is provisional; evaluate at least 30 Russian queries before release. It is not yet wired to frontend or deployed; old catalog is unchanged. The optional Cloudflare server-only BGE-M3 adapter needs an account and token, response schema validation against live API, indexing/caching, global quota enforcement and integration tests. Never embed private entries, tokens or notes. Do not enable a paid plan or automatic overage. No Cloudflare credentials in Git, frontend, or chat. Free plan only; fallback if quota fails. Do not expose public endpoint until abuse controls exist.
+
+Project knowledge: docs/redesign-v2.md; preserve Cinematic Glass 1A, public/private boundaries, data integrity, watch links. Use a separate preview for UI changes; never merge or deploy without explicit approval.
