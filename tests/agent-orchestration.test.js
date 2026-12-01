@@ -1,0 +1,10 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {makePlan,runPlan}=require('../agents/orchestrator.cjs');const {recommend,publicDocument}=require('../agents/cinema.cjs');
+const rows=[{"entry_id":"a","card":{"title":"A","type":"series","synopsis":"Семейная комедия, добрые истории","characteristics":{"noMystic":true}}},{"entry_id":"b","card":{"title":"B","type":"series","synopsis":"Мрачный триллер, расследование","characteristics":{"noMystic":false}}}];
+test('orchestrator includes AI and QA, release always blocked',async()=>{const p=makePlan('ИИ подбор по настроению на сайте');assert.ok(p.steps.some(s=>s.id==='ai'));assert.ok(p.steps.some(s=>s.id==='qa'));const r=await runPlan(p,async()=> 'proposal');assert.equal(r.status,'review-required');assert.equal(r.release.state,'blocked');assert.equal(r.release.automaticDeploy,false);});
+test('failed role stops and call budget is enforced',async()=>{const p=makePlan('ИИ подбор');let n=0;const r=await runPlan(p,async()=>{n++;throw Error('offline')});assert.equal(n,1);assert.equal(r.status,'blocked');await assert.rejects(runPlan(p,async()=> 'ok',{maxCalls:0}));});
+test('synonyms and confirmed exclusion',async()=>{const r=await recommend('уютный сериал без мистики',rows);assert.deepEqual(r.hits.map(x=>x.entry_id),['a']);});
+test('semantic injection and safe fallback',async()=>{const r=await recommend('необычная история',rows,{embed:async()=>[[1,0],[1,0],[0,1]]});assert.equal(r.mode,'semantic');assert.deepEqual(r.hits.map(x=>x.entry_id),['a']);const f=await recommend('уютный сериал',rows,{embed:async()=>{throw Error('quota')}});assert.equal(f.mode,'local');assert.equal(f.hits[0].entry_id,'a');});
+test('unknown exclusion does not invent certainty',async()=>{assert.equal((await recommend('сериал без насилия',rows)).mode,'clarify');assert.equal((await recommend('сериал без мистики',[{entry_id:'c',card:{type:'series'}}])).hits.length,0);});
+test('only allowlisted public text used',()=>{assert.ok(!publicDocument({title:'OK',privateNote:'SECRET',characteristics:{privateNote:'SECRET'}}).includes('secret'));});
