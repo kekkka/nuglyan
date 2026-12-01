@@ -26,6 +26,7 @@ async function scenario(browserType,mobile,base){
    const req=route.request(),u=new URL(req.url()),p=u.pathname,m=req.method(),auth=req.headers().authorization==='Bearer mock-admin',body=req.postDataJSON?.();
    if(u.origin===base)return route.continue();
    if(u.hostname==='image.openmoviedb.com')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#795767"/></svg>'});
+   if(u.hostname==='g1b-13ngdzu.troutcdn.site'&&p==='/444')return route.fulfill({status:200,contentType:'text/html',body:'<h1>Isolated watch destination fixture</h1>'});
    if(!u.hostname.endsWith('.supabase.co'))return route.abort();
    const send=(data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'},body:JSON.stringify(data)});
    if(m==='OPTIONS')return send({});
@@ -60,7 +61,7 @@ async function scenario(browserType,mobile,base){
  const wait=async(page,selector)=>page.locator(selector).first().waitFor({state:'visible',timeout:15000});
  const click=async(page,selector)=>page.locator(selector).first().click();
  const submit=async(page)=>{await click(page,'#wfDialog button[type=submit]');await page.locator('#wfDialog').waitFor({state:'detached',timeout:15000});};
- const checkLayout=async(page)=>{assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),'horizontal overflow');if(await page.evaluate(()=>innerWidth<768)){const positions=await page.evaluate(async()=>{const nav=document.querySelector('#primaryNav'),saved=scrollY,spacer=document.createElement('div');spacer.style.height='1500px';document.querySelector('#app').append(spacer);const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const rect=()=>{const b=nav.getBoundingClientRect();return {top:b.top,bottom:b.bottom,height:b.height,y:scrollY}};scrollTo(0,0);await tick();const before=rect();scrollTo(0,600);await tick();const after=rect();spacer.remove();scrollTo(0,saved);await tick();return {before,after,viewport:innerHeight,parent:nav.parentElement===document.body,position:getComputedStyle(nav).position};});assert.ok(positions.parent&&positions.position==='fixed'&&positions.after.y>positions.before.y&&Math.abs(positions.before.top-positions.after.top)<=2&&Math.abs(positions.before.bottom-positions.after.bottom)<=2&&Math.abs(positions.after.bottom-positions.viewport)<=3,'bottom navigation must remain fixed on scroll '+JSON.stringify(positions));}};
+ const checkLayout=async(page)=>{assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+3),'horizontal overflow');if(await page.evaluate(()=>innerWidth<768)){const positions=await page.evaluate(async()=>{const nav=document.querySelector('#primaryNav'),saved=scrollY,spacer=document.createElement('div');spacer.style.height='1500px';document.querySelector('#app').append(spacer);const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const rect=()=>{const b=nav.getBoundingClientRect();return {top:b.top,bottom:b.bottom,height:b.height,y:scrollY}};scrollTo({top:0,behavior:'instant'});await tick();const before=rect();const maxScroll=Math.max(0,document.documentElement.scrollHeight-innerHeight);const target=before.y+300<=maxScroll?Math.min(maxScroll,before.y+600):Math.max(0,before.y-600);scrollTo({top:target,behavior:'instant'});await tick();const after=rect();spacer.remove();scrollTo({top:saved,behavior:'instant'});await tick();return {before,after,viewport:innerHeight,parent:nav.parentElement===document.body,position:getComputedStyle(nav).position};});assert.ok(positions.parent&&positions.position==='fixed'&&Math.abs(positions.after.y-positions.before.y)>=100&&Math.abs(positions.before.top-positions.after.top)<=2&&Math.abs(positions.before.bottom-positions.after.bottom)<=2&&Math.abs(positions.after.bottom-positions.viewport)<=3,'bottom navigation must remain fixed on scroll '+JSON.stringify(positions));}};
  try{
   const {ctx,page}=await setup();await page.goto(base);await wait(page,'.grid .poster');
   assert.equal(await page.locator('.grid .poster').count(),2);assert.equal(await page.locator('#authorNav').isVisible(),false);await checkLayout(page);
@@ -137,6 +138,22 @@ async function scenario(browserType,mobile,base){
   assert.ok(!JSON.stringify(pubs.get(imported.id)).includes(secret));assert.ok(!JSON.stringify(pubs.get(imported.id)).includes('privateNote'));
   assert.equal(await page.locator('.reviewPoints script').count(),0);
   assert.ok(await page.locator('.reviewPoints').innerText().then(v=>v.includes('Вторая строка без сокращений <script>!')));
+   // Owner persists the exact watch target and full review across a real reload.
+   const expectedWatch='https://g1b-13ngdzu.troutcdn.site/444';
+   assert.equal(await page.locator('a.watch-button').first().getAttribute('href'),expectedWatch);
+   await page.reload();await wait(page,'.scoreboard');
+   assert.equal(await page.locator('a.watch-button').first().getAttribute('href'),expectedWatch);
+   assert.ok(await page.locator('.reviewPoints').innerText().then(v=>v.includes('Вторая строка без сокращений <script>!')));
+   assert.equal(pubs.get(imported.id).card.authorRating,8);
+   // Fresh guest searches and opens the actual card and the isolated external destination.
+   const watchGuest=await setup();await watchGuest.page.goto(base+'/#catalog');await wait(watchGuest.page,'.grid .poster');
+   if(mobile)await watchGuest.page.getByRole('button',{name:'Открыть поиск'}).click();
+   await watchGuest.page.locator('#catalogSearch input').fill('Импортированный фильм');await watchGuest.page.locator('#catalogSearch button').click();
+   await watchGuest.page.waitForFunction(()=>document.querySelectorAll('.grid .poster').length===1);
+   await watchGuest.page.locator('.grid .poster').first().click();await wait(watchGuest.page,'.scoreboard');
+   const watch=watchGuest.page.locator('a.watch-button').first();assert.equal(await watch.getAttribute('href'),expectedWatch);
+   const [destination]=await Promise.all([watchGuest.ctx.waitForEvent('page'),watch.click()]);await destination.waitForURL(expectedWatch);await destination.getByRole('heading',{name:'Isolated watch destination fixture'}).waitFor();await destination.close();
+   await watchGuest.page.reload();await wait(watchGuest.page,'.scoreboard');assert.equal(await watchGuest.page.locator('a.watch-button').first().getAttribute('href'),expectedWatch);await watchGuest.ctx.close();
   await page.goto(base+'/#edit/'+imported.id);await wait(page,'#editor');
   await page.getByRole('button',{name:'Снять с публикации',exact:true}).click();await page.waitForURL('**/#library');
   assert.ok(!pubs.has(imported.id));assert.equal(JSON.parse(db.get(imported.id).original_json).privateNote,secret);
