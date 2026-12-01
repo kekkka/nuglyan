@@ -1,5 +1,5 @@
 // Isolated dashboard-only benchmark, no database writes or arbitrary model inputs.
-// API gateway legacy JWT verification is replaced by explicit secret API key verification.
+// Gateway JWT verification plus independent, dedicated diagnostic secret.
 import "./mood-engine.js";
 import "./benchmark.js";
 const MODEL="@cf/baai/bge-m3",ACCOUNT="60a6d014a0b03b26a71de7311c2fe925";
@@ -10,17 +10,15 @@ const equal=async(a:string,b:string)=>{
  let d=0;for(let i=0;i<aa.length;i++)d|=aa[i]^bb[i];return d===0;
 };
 async function authorized(req:Request){
- const key=req.headers.get("apikey")||"";
- if(!key.startsWith("sb_secret_")||key.length>300)return false;
- try{
-  const keys=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
-  for(const candidate of Object.values(keys))if(typeof candidate==="string"&&candidate.startsWith("sb_secret_")&&await equal(key,candidate))return true;
- }catch{}
- return false;
+ const expected=Deno.env.get("NUGLYAN_BENCHMARK_KEY")||"";
+ const supplied=req.headers.get("x-diagnostic-key")||"";
+ if(expected.length<32||expected.length>256||supplied.length<32||supplied.length>256)return false;
+ return await equal(expected,supplied);
 }
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return json(405,{ok:false,error:"method"});
- if(!await authorized(req))return json(403,{ok:false,error:"dashboard_secret_key_required"});
+ if((Deno.env.get("NUGLYAN_BENCHMARK_KEY")||"").length<32)return json(503,{ok:false,error:"benchmark_key_not_configured"});
+ if(!await authorized(req))return json(403,{ok:false,error:"diagnostic_key_required"});
  let body;try{const raw=await req.text();if(raw.length>256)return json(400,{ok:false,error:"input"});body=JSON.parse(raw);}catch{return json(400,{ok:false,error:"input"});}
  if(body?.confirm_free_plan!==true)return json(400,{ok:false,error:"confirm_free_plan_required"});
  const token=Deno.env.get("CLOUDFLARE_API_TOKEN"),base=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY");
