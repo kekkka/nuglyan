@@ -384,20 +384,15 @@ async function runCatalogSearch(key){
   try{
     let rows=[],message='';
     const eligible=x=>(!p.type||(x.kind==='Фильм'?'film':'series')===p.type)&&(!p.strict||x.noMystic===true);
-    if(p.unsupported){message='Уточни запрос: например «детектив без мистики». Другие отрицательные условия пока не поддерживаются полностью.';}
-    else if(!p.term&&!p.strict&&!p.excluded){message='Добавь название, тему или настроение.';}
-    else if(!p.term&&!p.strict){message='Добавь тему или жанр к исключению.';}
-    else if(!p.term){rows=publicRows.filter(eligible).map(x=>({entry_id:x.id,score:1,reasons:['Отсутствие мистики подтверждено автором']}));}
-    else if(mode==='title'){rows=await rpc('kinoteka_search',{p_query:p.term,p_type:p.type,p_limit:50,p_offset:0});}
-    else{
-      rows=await rpc('kinoteka_recommend',{p_query:p.term,p_type:p.type,p_exclude:p.excluded,p_limit:30});
-      const exact=publicRows.filter(x=>eligible(x)&&!p.excluded&&x.name.toLowerCase().replaceAll('ё','е')===p.term);
-      for(const x of exact){rows=rows.filter(r=>r.entry_id!==x.id);rows.unshift({entry_id:x.id,score:1000,reasons:['Точное совпадение названия']});}
-    }
+    if(mode==='recommend'){
+      const input=publicRows.filter(x=>!kind||x.kind===kind).map(x=>({entry_id:x.id,card:{title:x.name,type:x.kind==='Фильм'?'film':'series',synopsis:x.desc,authorReview:x.review,authorNotes:x.note,genres:list(x.genre),countries:list(x.country),tags:[x.atmos,x.topic].filter(Boolean),characteristics:{atmos:x.atmos,topic:x.topic,answers:x.answers,noMystic:x.noMystic===true}}}));
+      const result=await NugMood.recommend(q,input,{limit:30});
+      rows=result.hits;message=result.reason||'Подбор по описаниям и жанрам. Нейросеть пока не подключена.';
+      if(result.mode==='clarify')message=result.reason;
+    }else if(p.term){rows=await rpc('kinoteka_search',{p_query:p.term,p_type:p.type,p_limit:50,p_offset:0});}
     const lookup=new Map(publicRows.map(x=>[x.id,x]));
     const hits=new Map(rows.filter(r=>lookup.has(r.entry_id)&&eligible(lookup.get(r.entry_id))).map(r=>[r.entry_id,{score:Math.max(0.01,Number(r.score??r.relevance)||0),reasons:list(r.reasons).length?list(r.reasons):['Совпадение в каталоге']}]));
-    if(p.strict&&!p.unsupported)message='Показываем только карточки с подтверждённым автором отсутствием мистики.';
-    if(p.excluded)message+=(message?' ':'')+'Исключение по упоминаниям: '+p.excluded+'. Отсутствие темы не гарантируется.';
+    if(mode==='title'&&p.strict&&!p.unsupported)message='Показываем только карточки с подтверждённым автором отсутствием мистики.';
     if(run!==searchRun||key!==searchKey())return;
     searchResult={key,state:'done',hits,message};
   }catch(e){if(run!==searchRun||key!==searchKey())return;searchResult={key,state:'error',hits:new Map(),message:'Поиск временно недоступен. Попробуй ещё раз.'};}
@@ -431,7 +426,7 @@ catalog=function(){
   if(searchResult.state==='loading'){if(h?.querySelector('small'))h.querySelector('small').textContent='…';if(empty)empty.textContent='Ищем в коллекции…';}
   if(searchResult.state==='error'&&empty){empty.textContent=searchResult.message;empty.insertAdjacentHTML('beforeend',' '+btn('Повторить',"search(q)"));}
   if(searchResult.message&&searchResult.state!=='error')app.querySelector('.grid')?.insertAdjacentHTML('beforebegin','<p class="server-status" role="status">'+esc(searchResult.message)+'</p>');
-  if(searchResult.state==='done'&&searchResult.hits.size)app.insertAdjacentHTML('beforeend','<p class="muted">Поиск по опубликованным карточкам. '+(searchMode==='recommend'?'До 30 совпадений; подбор по словам и авторским оценкам, не гарантия всех пожеланий.':'До 50 совпадений.')+'</p>');
+  if(searchResult.state==='done'&&searchResult.hits.size)app.insertAdjacentHTML('beforeend','<p class="muted">Поиск по опубликованным карточкам. '+(searchMode==='recommend'?'До 30 совпадений; локальный подбор по описаниям и жанрам, не гарантия всех пожеланий.':'До 50 совпадений.')+'</p>');
 };
 
 function catalogWatchingThreads(){return threads.filter(t=>!t.archived&&t.status==='watching'&&recordById(t.titleId)).sort((a,b)=>{const aSeries=recordById(a.titleId).kind==='Сериал',bSeries=recordById(b.titleId).kind==='Сериал';return Number(bSeries)-Number(aSeries)||new Date(b.updatedAt)-new Date(a.updatedAt)})}
@@ -769,13 +764,13 @@ function nugReadExact(form){
 }
 function nugMoodPanel(){
  const panel=document.createElement('section');panel.className='panel nug-search-panel nug-mood-panel';
- panel.innerHTML='<span class="eyebrow">Персональный подбор</span><h2>Что хочется посмотреть сегодня?</h2><p class="muted">Опиши настроение, желаемую атмосферу и сюжет. Подберём по опубликованным описаниям и авторским разборам.</p><form id="nugMoodForm"><label for="nugWish">Твои пожелания</label><textarea id="nugWish" name="wish" rows="3" maxlength="160" placeholder="Например: российский детектив с неожиданной концовкой…">'+esc(nugMood.wish)+'</textarea><fieldset><legend>Настроение</legend><div class="nug-mood-chips">'+nugMoodOptions.map(([label,value])=>'<button type="button" class="chip" data-mood="'+value+'" aria-pressed="'+nugMood.chips.has(value)+'">'+label+'</button>').join('')+'</div></fieldset><div class="nug-mood-fields"><label>Эмоциональная нагрузка<select name="load">'+nugFilterOptions(nugLoadOptions.map(x=>x[1]),nugMood.load,'Не важно').replace(/>(легкая|умеренная|тяжелая)<\/option>/g,(_,v)=>'>'+nugLoadOptions.find(x=>x[1]===v)[0]+'</option>')+'</select></label><label>Формат<select name="kind">'+nugFilterOptions(['Сериал','Фильм'],kind,'Любой формат')+'</select></label></div><label class="nug-mood-check"><input type="checkbox" name="noMystic" '+(nugMood.noMystic?'checked':'')+'> Только с подтверждённым отсутствием мистики</label><div class="nug-search-actions"><button type="submit" class="primary">✦ Подобрать для меня</button><button type="button" data-clear>Очистить пожелания</button></div><p class="muted nug-search-hint" role="status">Характеристики настроения ищутся по текстам карточек; точное соответствие всем пожеланиям не гарантируется.</p></form>';
+ panel.innerHTML='<span class="eyebrow">Персональный подбор</span><h2>Что хочется посмотреть сегодня?</h2><p class="muted">Опиши настроение, желаемую атмосферу и сюжет. Подберём по опубликованным описаниям и авторским разборам.</p><form id="nugMoodForm"><label for="nugWish">Твои пожелания</label><textarea id="nugWish" name="wish" rows="3" maxlength="160" placeholder="Например: российский детектив с неожиданной концовкой…">'+esc(nugMood.wish)+'</textarea><fieldset><legend>Настроение</legend><div class="nug-mood-chips">'+nugMoodOptions.map(([label,value])=>'<button type="button" class="chip" data-mood="'+value+'" aria-pressed="'+nugMood.chips.has(value)+'">'+label+'</button>').join('')+'</div></fieldset><div class="nug-mood-fields"><label>Эмоциональная нагрузка<select name="load">'+nugFilterOptions(nugLoadOptions.map(x=>x[1]),nugMood.load,'Не важно').replace(/>(легкая|умеренная|тяжелая)<\/option>/g,(_,v)=>'>'+nugLoadOptions.find(x=>x[1]===v)[0]+'</option>')+'</select></label><label>Формат<select name="kind">'+nugFilterOptions(['Сериал','Фильм'],kind,'Любой формат')+'</select></label></div><label class="nug-mood-check"><input type="checkbox" name="noMystic" '+(nugMood.noMystic?'checked':'')+'> Только с подтверждённым отсутствием мистики</label><div class="nug-search-actions"><button type="submit" class="primary">✦ Подобрать для меня</button><button type="button" data-clear>Очистить пожелания</button></div><p class="muted nug-search-hint" role="status">Подбор по настроению и описаниям. Пока нейросеть не подключена, используется локальный алгоритм.</p></form>';
  const form=panel.querySelector('form');
  const remember=()=>{nugMood.wish=form.elements.wish.value;nugMood.load=form.elements.load.value;nugMood.noMystic=form.elements.noMystic.checked;kind=form.elements.kind.value;};
  form.addEventListener('input',remember);
  form.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{const v=b.dataset.mood;if(nugMood.chips.has(v))nugMood.chips.delete(v);else if(nugMood.chips.size<3)nugMood.chips.add(v);else{form.querySelector('[role=status]').textContent='Выбери до трёх характеристик настроения.';return;}b.setAttribute('aria-pressed',String(nugMood.chips.has(v)));});
  form.querySelector('[data-clear]').onclick=()=>{nugResetMood();kind='';search('');};
- form.onsubmit=e=>{e.preventDefault();remember();const suffix=[...nugMood.chips,nugMood.load,nugMood.noMystic?'без мистики':''].filter(Boolean).join(' ');const wish=nugMood.wish.trim().slice(0,Math.max(0,200-suffix.length-1));const query=[wish,suffix].filter(Boolean).join(' ');if(!query){form.querySelector('[role=status]').textContent='Добавь пожелание или выбери характеристику настроения.';return;}sort='';search(query);};
+ form.onsubmit=e=>{e.preventDefault();remember();const suffix=[...nugMood.chips,nugMood.load,nugMood.noMystic?'без мистики':''].filter(Boolean).join(', ');const wish=nugMood.wish.trim().slice(0,Math.max(0,200-suffix.length-2));const query=[wish,suffix].filter(Boolean).join(', ');if(!query){form.querySelector('[role=status]').textContent='Добавь пожелание или выбери характеристику настроения.';return;}sort='';search(query);};
  return panel;
 }
 function nugExactPanel(){

@@ -34,6 +34,7 @@ jobs:
           node --check frontend/session-store.js
           node --check frontend/app.js
           node --check frontend/server.js
+          node --check frontend/mood-engine.js
       - name: Run data-safety regression tests
         run: node --test tests/*.test.js
       - name: Install pinned browser test runtime
@@ -85,7 +86,7 @@ jobs:
       - name: Prepare site
         run: |
           mkdir -p _site
-          cp frontend/index.html frontend/style.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png frontend/apple-touch-icon.png frontend/manifest.webmanifest frontend/redesign.css _site/
+          cp frontend/index.html frontend/style.css frontend/draft-queue.js frontend/session-store.js frontend/app.js frontend/server.js frontend/favicon-nuglyan.png frontend/apple-touch-icon.png frontend/manifest.webmanifest frontend/redesign.css frontend/mood-engine.js _site/
           cp -r frontend/fonts _site/
       - uses: actions/upload-pages-artifact@v4
         with:
