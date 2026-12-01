@@ -363,7 +363,7 @@ reviewList=function(record){
 };
 
 /* Free, server-backed search over public cards only. */
-let searchMode='recommend', searchResult={key:'',state:'idle',hits:new Map(),message:''}, searchRun=0;
+let searchMode='title', searchResult={key:'',state:'idle',hits:new Map(),message:''}, searchRun=0;
 function parseSearch(raw,kind,mode){
   const clean=String(raw).trim().slice(0,200), norm=clean.toLowerCase().replaceAll('ё','е');
   const selected=kind==='Фильм'?'film':kind==='Сериал'?'series':null;
@@ -408,24 +408,24 @@ async function runCatalogSearch(key){
   }
 }
 search=function(value){q=String(value||'').trim().slice(0,200);searchRun++;searchResult={key:'',state:'idle',hits:new Map(),message:''};render();};
-function setSearchMode(mode){searchMode=mode;search(q);}
-rank=function(x){return !q?1:(searchResult.hits.get(x.id)?.score||0);};
+function setSearchMode(mode){if(!['title','recommend'].includes(mode)||mode===searchMode)return;searchMode=mode;kind='';genre='';nugResetExact();nugResetMood();sort='';search('');}
+rank=function(x){return !q?1:searchMode==='title'?nugTitleRank(x,q):(searchResult.hits.get(x.id)?.score||0);};
 const originalSearchCard=card, originalCatalog=catalog;
 card=function(x){
-  if(!q||!searchResult.hits.has(x.id))return originalSearchCard(x);
+  if(searchMode==='title'||!q||!searchResult.hits.has(x.id))return originalSearchCard(x);
   const hit=searchResult.hits.get(x.id);
   return '<article>'+link('title/'+x.id,'<div class="poster">'+img(x)+(x.recommended?'<span class="recommended-tag">★ Вероничка советует!</span>':'')+'<div class="cap"><strong>'+esc(x.name)+'</strong><small>'+esc([x.genre,x.year].filter(Boolean).join(' · '))+'</small>'+nugRatings(x)+'</div></div>')+'<p class="reason">'+hit.reasons.map(esc).join(' · ')+(x.atmos?' · '+esc(x.atmos):'')+'</p></article>';
 };
 catalog=function(){
-  if(q&&searchResult.key!==searchKey())runCatalogSearch(searchKey());
+  if(q&&searchMode==='recommend'&&searchResult.key!==searchKey())runCatalogSearch(searchKey());
   originalCatalog();
   const bar=app.querySelector('.bar');
   if(admin&&bar)bar.querySelector('.catalog-controls')?.insertAdjacentHTML('beforeend',btn('Добавить произведение',"go('new')",'primary'));
-  if(bar)bar.insertAdjacentHTML('beforebegin','<div class="row filters" aria-label="Режим поиска">'+btn('Подбор по настроению',"setSearchMode('recommend')",searchMode==='recommend'?'active':'')+btn('Поиск по каталогу',"setSearchMode('title')",searchMode==='title'?'active':'')+'</div>');
+  if(bar&&(location.hash==='#catalog'||q))bar.insertAdjacentHTML('beforebegin','<div class="row filters" aria-label="Режим поиска">'+btn('Подбор по настроению',"setSearchMode('recommend')",searchMode==='recommend'?'active':'')+btn('Поиск по каталогу',"setSearchMode('title')",searchMode==='title'?'active':'')+'</div>');
   
   const input=app.querySelector('input[name=query]');if(input)input.maxLength=200;
   if(!q&&location.hash!=='#catalog')nugHomeSections(bar);else nugCatalogLayout(bar);
-  if(!q)return;
+  if(!q||searchMode==='title')return;
   const h=bar?.querySelector('h2');if(h&&searchMode==='recommend')h.firstChild.textContent='Подборка для тебя ';
   const empty=app.querySelector('.grid')?.nextElementSibling;
   if(searchResult.state==='loading'){if(h?.querySelector('small'))h.querySelector('small').textContent='…';if(empty)empty.textContent='Ищем в коллекции…';}
@@ -711,9 +711,9 @@ function kpBackdrop(x){const url=kpArtwork(x);return url?'<div class="kp-backdro
 
 /* Handoff v2: presentation only, existing persistence and API unchanged. */
 
-function nugOpenSearch(recommend=false){if(recommend){searchMode='recommend';if(!isCatalogRoute())go('');}document.querySelector('header').classList.add('search-open');document.querySelector('#catalogSearch input').focus();}
-function nugQuick(type,value){q='';document.querySelector('#catalogSearch input').value='';if(type==='kind'){kind=value;genre='';}else{genre=value;kind='';}if(location.hash!=='#catalog')go('catalog');else render();}
-function nugQuickGenre(value){const g=nugGenreOptions().find(g=>g.toLowerCase()===value.toLowerCase())||nugGenreOptions().find(g=>g.toLowerCase().includes(value.toLowerCase()));if(g)nugQuick('genre',g);else search(value);}
+function nugOpenSearch(recommend=false){if(recommend){if(searchMode!=='recommend'){searchMode='recommend';kind='';genre='';sort='';nugResetExact();nugResetMood();q='';searchRun++;}history.replaceState(null,'',location.pathname+location.search+'#catalog');render();app.querySelector('#nugMoodForm textarea')?.focus();return;}document.querySelector('header').classList.add('search-open');document.querySelector('#catalogSearch input').focus();}
+function nugQuick(type,value){searchMode='title';nugResetExact();nugResetMood();q='';searchRun++;document.querySelector('#catalogSearch input').value='';if(type==='kind'){kind=value;genre='';}else{genre=value;kind='';}if(location.hash!=='#catalog')go('catalog');else render();}
+function nugQuickGenre(value){const g=nugGenreOptions().find(g=>g.toLowerCase()===value.toLowerCase())||nugGenreOptions().find(g=>g.toLowerCase().includes(value.toLowerCase()));if(g)nugQuick('genre',g);else{searchMode='title';nugResetExact();nugResetMood();search(value);}}
 function nugSectionHead(title,sub,href,person=false){return '<div class="nug-section-head section-head"><div class="'+(person?'heading-person':'')+'">'+(person?'<span class="nug-person" aria-hidden="true">В</span>':'')+'<div><h2>'+esc(title)+'</h2>'+(sub?'<p class="subtitle">'+esc(sub)+'</p>':'')+'</div></div><a href="'+href+'">Все →</a></div>';}
 function nugRail(content,id,watch=false){return '<div class="rail-wrap"><div id="'+id+'" class="nug-rail rail '+(watch?'watch-rail':'')+'">'+content+'</div><button class="rail-next icon-btn" aria-label="Следующие карточки" onclick="document.getElementById(\''+id+'\').scrollBy({left:document.getElementById(\''+id+'\').clientWidth*.8,behavior:\'smooth\'})">›</button></div>';}
 function nugCinema(x){return '<a class="nug-rail-card cinema-card" href="#title/'+esc(x.id)+'"><div class="nug-rail-art">'+img(x)+'</div>'+(x.score!=null?'<span class="score-chip">★ '+esc(x.score)+'</span>':'')+'<div class="card-copy"><strong>'+esc(x.name)+'</strong><p class="meta">'+esc([x.genre,x.year].filter(Boolean).join(' · '))+'</p></div><span class="play-circle" aria-hidden="true">›</span></a>';}
@@ -729,20 +729,79 @@ function nugHomeSections(bar){
  app.querySelector('.grid')?.classList.add('home-grid');nugArrangeToolbar(bar);
 }
 function nugArrangeToolbar(bar){if(!bar)return;const types=app.querySelector('.row.filters:not([aria-label])');if(types){types.classList.add('segmented','format-segment');bar.querySelector('.catalog-controls')?.before(types);}const modes=app.querySelector('[aria-label="Режим поиска"]');if(modes)modes.classList.add('search-modes');}
-function nugCatalogLayout(bar){if(!bar)return;nugArrangeToolbar(bar);const intro=app.querySelector('.catalog-head');if(intro){const cover=publicRows.find(x=>kpArtwork(x));if(cover)intro.insertAdjacentHTML('afterbegin',kpBackdrop(cover));intro.querySelector('h1').textContent=q?'Результаты поиска':kind==='Сериал'?'Каталог сериалов':kind==='Фильм'?'Каталог фильмов':'Каталог';}const row=document.createElement('div');row.className='genre-row';row.setAttribute('aria-label','Жанры');for(const g of ['',...nugGenreOptions()]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=g||'Все жанры';b.setAttribute('aria-pressed',String(genre===g));b.onclick=()=>{genre=g;render();};row.append(b);}bar.before(row);}
+
+let nugExact={country:'',year:'',minRating:''};
+let nugMood={wish:'',chips:new Set(),load:'',noMystic:false};
+const nugMoodOptions=[['Напряжённое','напряженное'],['Уютное','уютное'],['Мрачное','мрачное'],['Лёгкое','легкое'],['Атмосферное','атмосферное'],['Динамичное','динамичное'],['Трогательное','трогательное']];
+const nugLoadOptions=[['Лёгкая','легкая'],['Средняя','умеренная'],['Тяжёлая','тяжелая']];
+function nugResetExact(){nugExact={country:'',year:'',minRating:''};}
+function nugResetMood(){nugMood={wish:'',chips:new Set(),load:'',noMystic:false};}
+function nugNorm(v){return String(v??'').toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,' ').trim();}
+function nugParts(v){return String(v??'').split(',').map(s=>s.trim()).filter(Boolean);}
+function nugCatalogMatch(x){
+ if(searchMode==='recommend'&&location.hash==='#catalog')return true;
+ if(genre&&x.genre!==genre&&!nugParts(x.genre).includes(genre))return false;
+ if(nugExact.country&&!nugParts(x.country).includes(nugExact.country))return false;
+ if(nugExact.year&&String(x.year??'')!==nugExact.year)return false;
+ if(nugExact.minRating&&(x.score==null||x.score===''||!Number.isFinite(Number(x.score))||Number(x.score)<Number(nugExact.minRating)))return false;
+ return true;
+}
+function nugTitleRank(x,raw){
+ const v=nugNorm(raw);if(!v)return 0;
+ const name=nugNorm(x.name),f=x.legacyFacts||{},k=kp(x)?.fields||{};
+ const fields=[name,x.genre,x.country,x.year,f.originalTitle,k.originalTitle,f.actors,k.actors,f.director,k.director].flat().map(nugNorm).filter(Boolean);
+ if(name===v)return 100;
+ if(name.includes(v))return 70;
+ if(fields.some(f=>f.includes(v)))return 40;
+ const words=v.split(' ');return words.every(w=>fields.some(f=>f.split(' ').some(p=>p.startsWith(w))))?15:0;
+}
+function nugFilterOptions(values,selected,label){
+ return '<option value="">'+esc(label)+'</option>'+values.map(v=>'<option value="'+esc(v)+'" '+(String(v)===selected?'selected':'')+'>'+esc(v)+'</option>').join('');
+}
+function nugExactFields(){
+ const genres=[...new Set(publicRows.flatMap(x=>[x.genre,...nugParts(x.genre)]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+ const countries=[...new Set(publicRows.flatMap(x=>nugParts(x.country)))].sort((a,b)=>a.localeCompare(b,'ru'));
+ const years=[...new Set(publicRows.map(x=>String(x.year??'')).filter(x=>/^\d{4}$/.test(x)))].sort((a,b)=>Number(b)-Number(a));
+ return '<div class="nug-exact-fields"><label>Жанр<select name="genre">'+nugFilterOptions(genres,genre,'Все жанры')+'</select></label><label>Страна<select name="country">'+nugFilterOptions(countries,nugExact.country,'Все страны')+'</select></label><label>Год выпуска<select name="year">'+nugFilterOptions(years,nugExact.year,'Любой год')+'</select></label><label>Оценка Вероники<select name="minRating">'+nugFilterOptions(['5','6','7','8','9','10'],nugExact.minRating,'Любая оценка')+'</select></label></div>';
+}
+function nugReadExact(form){
+ genre=form.elements.genre.value;nugExact={country:form.elements.country.value,year:form.elements.year.value,minRating:form.elements.minRating.value};
+}
+function nugMoodPanel(){
+ const panel=document.createElement('section');panel.className='panel nug-search-panel nug-mood-panel';
+ panel.innerHTML='<span class="eyebrow">Персональный подбор</span><h2>Что хочется посмотреть сегодня?</h2><p class="muted">Опиши настроение, желаемую атмосферу и сюжет. Подберём по опубликованным описаниям и авторским разборам.</p><form id="nugMoodForm"><label for="nugWish">Твои пожелания</label><textarea id="nugWish" name="wish" rows="3" maxlength="160" placeholder="Например: российский детектив с неожиданной концовкой…">'+esc(nugMood.wish)+'</textarea><fieldset><legend>Настроение</legend><div class="nug-mood-chips">'+nugMoodOptions.map(([label,value])=>'<button type="button" class="chip" data-mood="'+value+'" aria-pressed="'+nugMood.chips.has(value)+'">'+label+'</button>').join('')+'</div></fieldset><div class="nug-mood-fields"><label>Эмоциональная нагрузка<select name="load">'+nugFilterOptions(nugLoadOptions.map(x=>x[1]),nugMood.load,'Не важно').replace(/>(легкая|умеренная|тяжелая)<\/option>/g,(_,v)=>'>'+nugLoadOptions.find(x=>x[1]===v)[0]+'</option>')+'</select></label><label>Формат<select name="kind">'+nugFilterOptions(['Сериал','Фильм'],kind,'Любой формат')+'</select></label></div><label class="nug-mood-check"><input type="checkbox" name="noMystic" '+(nugMood.noMystic?'checked':'')+'> Только с подтверждённым отсутствием мистики</label><div class="nug-search-actions"><button type="submit" class="primary">✦ Подобрать для меня</button><button type="button" data-clear>Очистить пожелания</button></div><p class="muted nug-search-hint" role="status">Характеристики настроения ищутся по текстам карточек; точное соответствие всем пожеланиям не гарантируется.</p></form>';
+ const form=panel.querySelector('form');
+ const remember=()=>{nugMood.wish=form.elements.wish.value;nugMood.load=form.elements.load.value;nugMood.noMystic=form.elements.noMystic.checked;kind=form.elements.kind.value;};
+ form.addEventListener('input',remember);
+ form.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{const v=b.dataset.mood;if(nugMood.chips.has(v))nugMood.chips.delete(v);else if(nugMood.chips.size<3)nugMood.chips.add(v);else{form.querySelector('[role=status]').textContent='Выбери до трёх характеристик настроения.';return;}b.setAttribute('aria-pressed',String(nugMood.chips.has(v)));});
+ form.querySelector('[data-clear]').onclick=()=>{nugResetMood();kind='';search('');};
+ form.onsubmit=e=>{e.preventDefault();remember();const suffix=[...nugMood.chips,nugMood.load,nugMood.noMystic?'без мистики':''].filter(Boolean).join(' ');const wish=nugMood.wish.trim().slice(0,Math.max(0,200-suffix.length-1));const query=[wish,suffix].filter(Boolean).join(' ');if(!query){form.querySelector('[role=status]').textContent='Добавь пожелание или выбери характеристику настроения.';return;}sort='';search(query);};
+ return panel;
+}
+function nugExactPanel(){
+ const panel=document.createElement('section');panel.className='panel nug-search-panel nug-exact-panel';
+ panel.innerHTML='<span class="eyebrow">Точный поиск</span><h2>Найти фильм или сериал</h2><p class="muted">По названию, жанру, стране, году и доступным данным об актёрах и режиссёрах.</p><form id="nugExactForm"><label for="nugExactQuery">Название, актёр или режиссёр</label><input id="nugExactQuery" name="query" type="search" maxlength="200" value="'+esc(q)+'" placeholder="Например, Холод">'+nugExactFields()+'<div class="nug-search-actions"><button type="submit" class="nug-exact-submit">Найти в каталоге</button><button type="button" data-clear>Сбросить параметры</button></div></form>';
+ const form=panel.querySelector('form');form.onsubmit=e=>{e.preventDefault();nugReadExact(form);search(form.elements.query.value);};
+ form.querySelector('[data-clear]').onclick=()=>{genre='';kind='';nugResetExact();search('');};return panel;
+}
+function nugCatalogLayout(bar){
+ if(!bar)return;nugArrangeToolbar(bar);
+ const intro=app.querySelector('.catalog-head');if(intro){const cover=publicRows.find(x=>kpArtwork(x));if(cover)intro.insertAdjacentHTML('afterbegin',kpBackdrop(cover));intro.querySelector('h1').textContent=searchMode==='recommend'?'Подбор по настроению':kind==='Сериал'?'Каталог сериалов':kind==='Фильм'?'Каталог фильмов':'Каталог';}
+ const mood=searchMode==='recommend';bar.before(mood?nugMoodPanel():nugExactPanel());
+ if(mood){bar.classList.add('nug-mood-results');bar.querySelector('.format-segment')?.setAttribute('hidden','');bar.querySelector('.catalog-controls')?.setAttribute('hidden','');if(!q){bar.hidden=true;const grid=app.querySelector('.grid');if(grid){grid.hidden=true;const empty=grid.nextElementSibling;if(empty)empty.hidden=true;}bar.before(Object.assign(document.createElement('p'),{className:'muted nug-mood-empty',textContent:'Подборка появится после нажатия «Подобрать для меня».'}));}}
+}
 function nugFilters(){
  if(document.getElementById('nugFilterDialog'))return;const d=document.createElement('dialog');d.id='nugFilterDialog';d.setAttribute('aria-labelledby','nugFilterHeading');
- const options=[...new Set(db.map(x=>x.genre))].filter(Boolean);
- d.innerHTML='<h2 id="nugFilterHeading">Фильтры</h2><form><label>Жанр<select name="genre"><option value="">Все жанры</option>'+options.map(g=>'<option value="'+esc(g)+'" '+(genre===g?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></label><div class="row"><button type="button" data-reset>Сбросить</button><button type="button" data-cancel>Отмена</button><button type="submit" class="primary">Применить</button></div></form>';
+ d.innerHTML='<h2 id="nugFilterHeading">Фильтры</h2><form>'+nugExactFields()+'<div class="row"><button type="button" data-reset>Сбросить</button><button type="button" data-cancel>Отмена</button><button type="submit" class="primary">Применить</button></div></form>';
  const origin=document.activeElement,form=d.querySelector('form'),close=()=>{d.close();d.remove();if(origin?.isConnected)origin.focus();};
- d.querySelector('[data-reset]').onclick=()=>{form.elements.genre.value='';};d.querySelector('[data-cancel]').onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close();});
- form.onsubmit=e=>{e.preventDefault();genre=form.elements.genre.value;filters=false;close();render();app.querySelector('.catalog-controls button')?.focus();};document.body.appendChild(d);d.showModal();
+ d.querySelector('[data-reset]').onclick=()=>{for(const n of ['genre','country','year','minRating'])form.elements[n].value='';};d.querySelector('[data-cancel]').onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close();});
+ form.onsubmit=e=>{e.preventDefault();nugReadExact(form);filters=false;close();render();app.querySelector('.catalog-controls button')?.focus();};document.body.appendChild(d);d.showModal();
 }
 let nugLastSource='#';
 document.addEventListener('click',e=>{const a=e.target.closest?.('a[href^="#title/"]');if(a&&(location.hash===''||location.hash==='#'||location.hash==='#catalog'))nugLastSource=location.hash||'#';});
 function nugDecorate(route,id){
  const active=route==='feed'||route==='thread'?'#feed':['library','new','edit'].includes(route)?'#library':route==='catalog'||route==='title'?'#catalog':'#';
- document.querySelectorAll('header nav a').forEach(el=>{if(el.getAttribute('href')===active&&!el.hidden)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
+ document.querySelectorAll('#primaryNav a').forEach(el=>{if(el.getAttribute('href')===active&&!el.hidden)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
  app.querySelectorAll('.filters button,.wf-filter button:not(.wf-switch)').forEach(el=>{if(el.textContent.trim()==='Сбросить поиск')return;el.setAttribute('aria-pressed',String(el.classList.contains('active')));});
  const detail=app.querySelector('.panel.detail');if(detail&&route==='title'){
   const x=publicRows.find(r=>r.id===id);if(x){detail.insertAdjacentHTML('afterbegin',kpBackdrop(x));const info=detail.querySelector(':scope > div:not(.detailPoster):not(.kp-backdrop)');if(info){info.classList.add('detail-hero-copy');if(x.desc)info.querySelector('h1')?.insertAdjacentHTML('afterend','<p class="detail-hero-synopsis">'+esc(x.desc)+'</p>');}}
@@ -772,11 +831,11 @@ render=function(){
  document.getElementById('authorNav').hidden=!admin;
  nugDecorate(route,id);
  document.querySelector('.avatar').setAttribute('aria-label',admin?'Меню автора':'Вход автора');
- const input=document.querySelector('#catalogSearch input[name=query]');if(document.activeElement!==input)input.value=q;
+ const input=document.querySelector('#catalogSearch input[name=query]');input.placeholder=searchMode==='recommend'?'Опиши настроение':'Название, актёр или режиссёр';if(document.activeElement!==input)input.value=q;
 };
 const baseSearchWatch=search;
-search=function(value){if(!isCatalogRoute())history.replaceState(null,'',location.pathname+location.search);const input=document.querySelector('#catalogSearch input[name=query]');input.value=String(value||'').trim().slice(0,200);baseSearchWatch(value);};
-document.getElementById('catalogSearch').addEventListener('submit',e=>{e.preventDefault();search(e.currentTarget.elements.query.value);document.querySelector('header').classList.remove('search-open');requestAnimationFrame(()=>document.querySelector('.bar')?.scrollIntoView({block:'start',behavior:'smooth'}));});
+search=function(value){if(location.hash!=='#catalog'&&(String(value||'').trim()||!isCatalogRoute()))history.replaceState(null,'',location.pathname+location.search+'#catalog');const input=document.querySelector('#catalogSearch input[name=query]');input.value=String(value||'').trim().slice(0,200);baseSearchWatch(value);};
+document.getElementById('catalogSearch').addEventListener('submit',e=>{e.preventDefault();const value=e.currentTarget.elements.query.value;if(searchMode==='recommend'){nugResetMood();nugMood.wish=value;}search(value);document.querySelector('header').classList.remove('search-open');requestAnimationFrame(()=>document.querySelector('.bar')?.scrollIntoView({block:'start',behavior:'smooth'}));});
 window.addEventListener('beforeunload',e=>{if(wfSaving||wfDrafts.size){e.preventDefault();e.returnValue='';}});
 
 window.addEventListener('beforeunload',e=>{if(unsaved()||busy){e.preventDefault();e.returnValue='';}});
