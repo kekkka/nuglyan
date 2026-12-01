@@ -2,6 +2,7 @@
  * CORS is not authentication. A caller could forge Origin; global budget is the actual cost boundary.
  */
 import "./mood-engine.js";
+import {readRestResponse} from "./rest-response.mjs";
 const MODEL="@cf/baai/bge-m3",ACCOUNT="60a6d014a0b03b26a71de7311c2fe925",ORIGIN="https://deploy-preview-9--nuglyan.netlify.app";
 const encoder=new TextEncoder();
 const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
@@ -29,7 +30,7 @@ Deno.serve(async(req:Request)=>{
   const get=async(path:string,key:string,options:RequestInit={})=>{
    const auth=key.startsWith("sb_")?{}:{Authorization:"Bearer "+key};
    const r=await fetch(base+"/rest/v1/"+path,{...options,headers:{apikey:key,...auth,"Content-Type":"application/json",...(options.headers||{})},signal:AbortSignal.timeout(Math.max(1000,Math.min(6000,deadline-Date.now())))});
-   if(!r.ok)throw Error("database");return r.status===204?null:await r.json();
+   return await readRestResponse(r);
   };
   const src=await get("kinoteka_publications?select=entry_id,card&order=entry_id&limit=201",anon);
   if(!Array.isArray(src)||!src.length||src.length>200)return reply(503,{ok:false,error:"catalog_limit"});
@@ -65,6 +66,7 @@ Deno.serve(async(req:Request)=>{
    return [q,...keys.map(k=>cache.get(k))];
   };
   const result=await engine.recommend(data.query,rows,{embed,limit:30,semanticThreshold:0.55});
+  console.info(JSON.stringify({event:"nuglyan_ai_preview_result",mode:result.mode,reason:result.mode==="semantic"?"ok":fallback}));
   if(result.mode!=="semantic")return reply(200,{ok:true,mode:result.mode,reason:fallback,hits:[]});
   return reply(200,{ok:true,mode:"semantic",hits:result.hits});
  }catch{return reply(503,{ok:false,error:fallback});}
