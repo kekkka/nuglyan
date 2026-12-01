@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: 5f19368f04143f27ec6a06bfd6a76d79bb447fc6
+          ref: 2906cd69f793b57f712c87aa10ecba2b363f15d2
           path: preview-source
           persist-credentials: false
       - uses: actions/configure-pages@v5
