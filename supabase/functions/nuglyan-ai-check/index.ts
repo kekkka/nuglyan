@@ -5,8 +5,15 @@ const ACCOUNT="60a6d014a0b03b26a71de7311c2fe925";
 const reply=(status:number,body:Record<string,unknown>)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return reply(405,{ok:false,error:"method"});
- const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
- if(!serviceKey||req.headers.get("Authorization")!=="Bearer "+serviceKey)return reply(403,{ok:false,error:"dashboard_service_role_required"});
+ const expected=Deno.env.get("NUGLYAN_DIAGNOSTIC_KEY");
+ const supplied=req.headers.get("x-diagnostic-key")||"";
+ if(!expected||expected.length<32)return reply(503,{ok:false,error:"diagnostic_key_not_configured"});
+ if(supplied.length<32||supplied.length>256)return reply(403,{ok:false,error:"diagnostic_key_required"});
+ const enc=new TextEncoder();
+ const aHash=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(expected)));
+ const bHash=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(supplied)));
+ let diff=0;for(let i=0;i<aHash.length;i++)diff|=aHash[i]^bHash[i];
+ if(diff!==0)return reply(403,{ok:false,error:"diagnostic_key_required"});
  const token=Deno.env.get("CLOUDFLARE_API_TOKEN");
  if(!token)return reply(503,{ok:false,error:"cloudflare_secret_missing"});
  let input:unknown;
